@@ -177,7 +177,7 @@ window.ProyectosModule = (function () {
         const container = document.getElementById('app-content');
         const prog = inst.progreso || { tareasCompletadas:0, tareasTotal:0, pct:0 };
         const tabs = [
-            { id: 'tareas', label: 'Tareas por etapas', icon: 'checklist' },
+            { id: 'tareas', label: 'Tareas', icon: 'checklist' },
             { id: 'bom', label: 'Equipos y materiales', icon: 'inventory_2' },
             { id: 'bitacora', label: 'Archivos', icon: 'folder' },
         ];
@@ -277,13 +277,12 @@ window.ProyectosModule = (function () {
         return '';
     }
 
-    // ── TAB 1: TAREAS POR ETAPAS (Data Grid) ─────────────────────────────
+    // ── TAB 1: TAREAS (Data Grid) ─────────────────────────────
     let taskSort={key:'id',dir:'asc'};
     let taskPage=1;
     let taskPageSize=10;
     let taskFilters = {
         buscar: '',
-        etapa: '',
         estado: '',
         prioridad: '',
         responsable: '',
@@ -306,7 +305,6 @@ window.ProyectosModule = (function () {
     function resetTaskFilters() {
         taskFilters = {
             buscar: '',
-            etapa: '',
             estado: '',
             prioridad: '',
             responsable: '',
@@ -335,14 +333,12 @@ window.ProyectosModule = (function () {
 
     function flattenTasks(){
         const out=[]; let idx=0;
-        (current.pasos||[]).forEach(p=>{
-            (p.tareas||[]).forEach(t=>{
-                const cl=t.checklist||[]; const done=cl.filter(c=>c.completed).length; const prog=cl.length?Math.round(done/cl.length*100):(t.completada?100:0);
-                const bitMatches = (current.bitacora||[]).filter(b=>(b.etiquetas||[]).includes('tarea:'+t.id) || String(b.tarea_id)===String(t.id));
-                const taskArchivos = Array.isArray(t.archivos) ? t.archivos : [];
-                const totalAdj = Math.max(taskArchivos.length, bitMatches.length);
-                out.push({id:++idx, realId:t.id, pasoId:p.id, pasoNombre:p.nombre, title:t.titulo, descripcion:t.descripcion||'', isCompleted:!!t.completada, startDate:t.fecha_inicio||null, dueDate:t.fecha_limite||null, milestone:p.nombre, assignee:t.responsable||'', status:t.status||(t.completada?'Completado':'Hacer'), prioridad:t.prioridad||'Media', tags:[], progress:prog, adjuntos:totalAdj});
-            });
+        (current.tareas||[]).forEach(t=>{
+            const cl=t.checklist||[]; const done=cl.filter(c=>c.completed).length; const prog=cl.length?Math.round(done/cl.length*100):(t.completada?100:0);
+            const bitMatches = (current.bitacora||[]).filter(b=>(b.etiquetas||[]).includes('tarea:'+t.id) || String(b.tarea_id)===String(t.id));
+            const taskArchivos = Array.isArray(t.archivos) ? t.archivos : [];
+            const totalAdj = Math.max(taskArchivos.length, bitMatches.length);
+            out.push({id:++idx, realId:t.id, title:t.titulo, descripcion:t.descripcion||'', isCompleted:!!t.completada, startDate:t.fecha_inicio||null, dueDate:t.fecha_limite||null, assignee:t.responsable||'', status:t.status||(t.completada?'Completado':'Hacer'), prioridad:t.prioridad||'Media', tags:[], progress:prog, adjuntos:totalAdj});
         });
         return out;
     }
@@ -353,14 +349,11 @@ window.ProyectosModule = (function () {
             // Buscador por texto
             if (taskFilters.buscar) {
                 const q = taskFilters.buscar.toLowerCase().trim();
-                const textMatch = [t.title, t.descripcion, t.assignee, t.milestone, String(t.id), String(t.realId)]
+                const textMatch = [t.title, t.descripcion, t.assignee, String(t.id), String(t.realId)]
                     .some(v => String(v || '').toLowerCase().includes(q));
                 if (!textMatch) return false;
             }
-            // Filtro por etapa
-            if (taskFilters.etapa && t.milestone !== taskFilters.etapa) {
-                return false;
-            }
+
             // Filtro por estado
             if (taskFilters.estado && t.status !== taskFilters.estado) {
                 return false;
@@ -415,7 +408,6 @@ window.ProyectosModule = (function () {
         const distinctAssignees = [...new Set(allTasks.map(t => t.assignee).filter(Boolean))];
         const hasActiveFilters = Boolean(
             taskFilters.buscar ||
-            taskFilters.etapa ||
             taskFilters.estado ||
             taskFilters.prioridad ||
             taskFilters.responsable ||
@@ -426,16 +418,15 @@ window.ProyectosModule = (function () {
         const rows = slice.map(t => {
             const overdue = t.dueDate && t.dueDate < today && !t.isCompleted;
             return `<tr class="border-b border-outline-variant/10 hover:bg-surface-container/50 transition-colors">
-                <td class="px-4 py-3"><input type="checkbox" class="w-4 h-4 accent-primary rounded cursor-pointer" ${t.isCompleted?'checked':''} onchange="ProyectosModule.toggleTarea('${t.pasoId}','${t.realId}')"></td>
+                <td class="px-4 py-3"><input type="checkbox" class="w-4 h-4 accent-primary rounded cursor-pointer" ${t.isCompleted?'checked':''} onchange="ProyectosModule.toggleTarea('${t.realId}')"></td>
                 <td class="px-4 py-3 text-xs text-on-surface-variant font-mono">#${Number(t.id)||t.id}</td>
                 <td class="px-4 py-3">
-                    <a href="#" onclick="ProyectosModule.openTaskModal('${t.pasoId}','${t.realId}');return false;" class="text-on-surface hover:text-primary font-label-bold transition-colors flex items-center gap-2">
+                    <a href="#" onclick="ProyectosModule.openTaskModal('${t.realId}');return false;" class="text-on-surface hover:text-primary font-label-bold transition-colors flex items-center gap-2">
                         <span>${escapeHtml(t.title)}</span>
                     </a>
                 </td>
                 <td class="px-4 py-3 text-xs text-on-surface-variant whitespace-nowrap">${t.startDate||'-'}</td>
                 <td class="px-4 py-3 text-xs ${overdue?'text-error font-bold':'text-on-surface-variant'} whitespace-nowrap">${t.dueDate ? (overdue ? '⚠️ ' + t.dueDate : t.dueDate) : '-'}</td>
-                <td class="px-4 py-3 text-xs text-on-surface-variant"><span class="px-2 py-0.5 rounded bg-surface-container text-[11px] font-medium">${escapeHtml(t.milestone)}</span></td>
                 <td class="px-4 py-3 text-xs text-on-surface-variant">${escapeHtml(t.assignee||'Sin asignar')}</td>
                 <td class="px-4 py-3"><div class="w-24 h-2 bg-surface-container-high rounded-full overflow-hidden"><div class="h-2 bg-primary rounded-full transition-all" style="width:${t.progress}%"></div></div><div class="text-[10px] text-on-surface-variant mt-0.5">${t.progress}%</div></td>
                 <td class="px-4 py-3 text-center">
@@ -445,7 +436,7 @@ window.ProyectosModule = (function () {
                 </td>
                 <td class="px-4 py-3">${prioBadge(t.prioridad)}</td>
                 <td class="px-4 py-3"><span class="text-[11px] px-2 py-0.5 rounded-full font-label-bold ${t.status==='Completado'?'bg-emerald-500/20 text-emerald-400':(t.status==='En progreso'?'bg-amber-500/20 text-amber-400':'bg-surface-container-high text-on-surface-variant')}">${t.status}</span></td>
-                <td class="px-4 py-3 text-center"><button onclick="ProyectosModule.deleteTarea('${t.pasoId}','${t.realId}')" class="p-1.5 rounded-lg text-on-surface-variant hover:text-error hover:bg-surface-container-high transition-colors" title="Eliminar tarea"><span class="material-symbols-outlined text-[16px]">close</span></button></td>
+                <td class="px-4 py-3 text-center"><button onclick="ProyectosModule.deleteTarea('${t.realId}')" class="p-1.5 rounded-lg text-on-surface-variant hover:text-error hover:bg-surface-container-high transition-colors" title="Eliminar tarea"><span class="material-symbols-outlined text-[16px]">close</span></button></td>
             </tr>`;
         }).join('');
 
@@ -469,13 +460,6 @@ window.ProyectosModule = (function () {
 
                 <!-- Fila 2: Selectores de Etapa, Estado, Prioridad y Asignado -->
                 <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 pt-1">
-                    <div>
-                        <label class="block text-[10px] font-label-bold text-on-surface-variant uppercase tracking-wider mb-1">Etapa</label>
-                        <select class="sq-input text-xs !py-1.5 rounded-lg w-full" onchange="ProyectosModule.setTaskFilter('etapa', this.value)">
-                            <option value="">Todas las etapas</option>
-                            ${(current.pasos||[]).map(s=>`<option value="${escapeAttr(s.nombre)}" ${taskFilters.etapa===s.nombre?'selected':''}>${escapeHtml(s.nombre)}</option>`).join('')}
-                        </select>
-                    </div>
                     <div>
                         <label class="block text-[10px] font-label-bold text-on-surface-variant uppercase tracking-wider mb-1">Estado</label>
                         <select class="sq-input text-xs !py-1.5 rounded-lg w-full" onchange="ProyectosModule.setTaskFilter('estado', this.value)">
@@ -568,21 +552,75 @@ window.ProyectosModule = (function () {
             return s + pu * Number(b.cantidad||0);
         }, 0);
         const presupuesto = (Number(cot?.total_inversion || cot?.subtotal || 0)) / 1.19;
+        const pct1 = Number(cr.pago_anticipo_pct || 60);
+        const pct2 = Number(cr.pago_contraentrega_pct || 40);
+        const anticipo1 = presupuesto * (pct1/100);
+        const anticipo2 = presupuesto * (pct2/100);
         const realMateriales = Number(cr.materiales ?? costoMaterialesBom) || 0;
         const realManoObra = Number(cr.mano_obra)||0;
         const realLogistica = Number(cr.logistica)||0;
         const realOtros = Number(cr.otros)||0;
         const totalReal = realMateriales + realManoObra + realLogistica + realOtros;
+        const saldoAnticipo1 = anticipo1 - realMateriales; // puede ser negativo
+        const saldoAnticipo2 = anticipo2 - (realManoObra + realLogistica + realOtros);
+        const saldoTotal = saldoAnticipo1 + saldoAnticipo2;
         const diff = presupuesto - totalReal;
-        return `<div class="mt-6 grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div class="bg-surface-container-low rounded-xl p-5 border border-outline-variant/20"><div class="text-xs text-on-surface-variant mb-1">Presupuesto cotizado (sin IVA)</div><div class="font-headline-md text-on-surface">${formatCurrency(presupuesto)}</div></div>
-            <div class="bg-surface-container-low rounded-xl p-4 border border-outline-variant/20">${costInput('Mano de obra','cr-mano', realManoObra)}</div>
-            <div class="bg-surface-container-low rounded-xl p-4 border border-outline-variant/20">${costInput('Logística / transporte','cr-logistica', realLogistica)}</div>
-            <div class="bg-surface-container-low rounded-xl p-4 border border-outline-variant/20">${costInput('Otros costos','cr-otros', realOtros)}</div>
+        return `<div class="mt-6 grid grid-cols-1 md:grid-cols-4 gap-3">
+            <div class="bg-surface-container-low rounded-xl p-4 border border-outline-variant/20">
+                <div class="text-xs text-on-surface-variant mb-1">Presupuesto cotizado (sin IVA)</div>
+                <div class="font-headline-md text-on-surface">${formatCurrency(presupuesto)}</div>
+            </div>
+            <div class="bg-surface-container-low rounded-xl p-3 border border-outline-variant/20 space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="text-on-surface-variant">Anticipo 1 (${pct1}%)</span>
+                    <input type="number" class="sq-input text-xs w-16 text-right" value="${pct1}" min="0" max="100" step="any" onchange="ProyectosModule.setPagoAnticipo(this.value)">
+                </div>
+                <div class="text-[10px] text-on-surface-variant">${formatCurrency(anticipo1)}</div>
+            </div>
+            <div class="bg-surface-container-low rounded-xl p-3 border border-outline-variant/20 space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="text-on-surface-variant">Anticipo 2 (${pct2}%)</span>
+                    <input type="number" class="sq-input text-xs w-16 text-right" value="${pct2}" min="0" max="100" step="any" onchange="ProyectosModule.setPagoContraentrega(this.value)">
+                </div>
+                <div class="text-[10px] text-on-surface-variant">${formatCurrency(anticipo2)}</div>
+            </div>
+            <div class="bg-surface-container-low rounded-xl p-4 border border-outline-variant/20 space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="text-on-surface-variant">Materiales (del Ant. 1)</span>
+                    <span class="font-label-bold text-on-surface">${formatCurrency(realMateriales)}</span>
+                </div>
+                <div class="flex items-center justify-between text-xs">
+                    <span class="text-on-surface-variant">Saldo Ant. 1</span>
+                    <span class="font-headline-sm ${saldoAnticipo1<0?'text-error':'text-primary'}">${formatCurrency(saldoAnticipo1)}</span>
+                </div>
+            </div>
+            <div class="bg-surface-container-low rounded-xl p-4 border border-outline-variant/20 space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="text-on-surface-variant">Otros costos (del Ant. 2)</span>
+                    <span class="font-label-bold text-on-surface">${formatCurrency(realManoObra+realLogistica+realOtros)}</span>
+                </div>
+                <div class="flex items-center justify-between text-xs">
+                    <span class="text-on-surface-variant">Saldo Ant. 2</span>
+                    <span class="font-headline-sm ${saldoAnticipo2<0?'text-error':'text-primary'}">${formatCurrency(saldoAnticipo2)}</span>
+                </div>
+                <div class="grid grid-cols-3 gap-1 pt-2">
+                    ${costInput('M. obra','cr-mano', realManoObra)}
+                    ${costInput('Logística','cr-logistica', realLogistica)}
+                    ${costInput('Otros','cr-otros', realOtros)}
+                </div>
+            </div>
         </div>
-        <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="bg-surface-container-low rounded-xl p-5 border border-outline-variant/20"><div class="text-xs text-on-surface-variant mb-1">Costo real ejecutado</div><div class="font-headline-md text-on-surface">${formatCurrency(totalReal)}</div></div>
-            <div class="bg-surface-container-low rounded-xl p-5 border ${diff>=0?'border-primary/30':'border-error/30'}"><div class="text-xs text-on-surface-variant mb-1">${diff>=0?'Ganancia final':'Sobrecosto'}</div><div class="font-headline-md ${diff>=0?'text-primary':'text-error'}">${formatCurrency(Math.abs(diff))}</div>
+        <div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="bg-surface-container-low rounded-xl p-4 border border-outline-variant/20">
+                <div class="flex items-center justify-between text-xs font-label-bold">
+                    <span class="text-on-surface-variant">Saldo total</span>
+                    <span class="font-headline-md ${saldoTotal<0?'text-error':'text-primary'}">${formatCurrency(saldoTotal)}</span>
+                </div>
+                <div class="text-[10px] text-on-surface-variant mt-1">${saldoTotal<0?'Saldo negativo: los materiales superan el primer anticipo':'Saldo disponible'}</div>
+            </div>
+            <div class="bg-surface-container-low rounded-xl p-4 border ${diff>=0?'border-primary/30':'border-error/30'} flex flex-col justify-between">
+                <div class="text-xs text-on-surface-variant mb-1">${diff>=0?'Ganancia final':'Sobrecosto'}</div>
+                <div class="font-headline-md ${diff>=0?'text-primary':'text-error'}">${formatCurrency(Math.abs(diff))}</div>
                 <button onclick="ProyectosModule.guardarCostosReales()" class="sq-btn sq-btn-primary sq-btn-sm mt-2">Guardar costos</button>
             </div>
         </div>`;
@@ -985,7 +1023,7 @@ window.ProyectosModule = (function () {
                     <div class="min-w-0">
                         <span class="text-[11px] font-label-bold text-on-surface-variant uppercase tracking-wider block">Adjuntos de Tareas</span>
                         <div class="font-headline-md text-amber-400 text-lg md:text-xl font-bold truncate">${docsDeTareas} vinculados</div>
-                        <span class="text-[11px] text-on-surface-variant">Sincronizados de etapas</span>
+                        <span class="text-[11px] text-on-surface-variant">Sincronizados de tareas</span>
                     </div>
                 </div>
             </div>
@@ -1210,10 +1248,8 @@ window.ProyectosModule = (function () {
         let tareaBadge = '';
         if (tareaId) {
             let taskTitle = '';
-            (current.pasos||[]).forEach(p => {
-                (p.tareas||[]).forEach(t => {
-                    if (String(t.id) === String(tareaId)) taskTitle = t.titulo;
-                });
+            (current.tareas||[]).forEach(t => {
+                if (String(t.id) === String(tareaId)) taskTitle = t.titulo;
             });
             tareaBadge = `<span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-primary/20 text-primary font-label-bold truncate max-w-full" title="Vinculado a tarea">
                 <span class="material-symbols-outlined text-[13px]">task_alt</span> ${escapeHtml(taskTitle || 'Tarea #' + tareaId)}
@@ -1354,16 +1390,13 @@ window.ProyectosModule = (function () {
     function costInput(label,id,val){ return `<label class="block"><span class="text-xs text-on-surface-variant">${label}</span><input type="number" id="${id}" class="sq-input mt-1" value="${val||0}" min="0" step="any" oninput="ProyectosModule.recalcCostos()"></label>`; }
 
     // ── acciones datos ───────────────────────────────────────────────────
-    function findPaso(pid){ return (current?.pasos||[]).find(p=>p.id===pid); }
-    function findTarea(pid,tid){ return findPaso(pid)?.tareas?.find(t=>t.id===tid); }
-    function recompute(p){ if(!p) return; (p.tareas||[]).forEach(t=>{ if((t.subtareas||[]).length) t.completada=t.subtareas.every(s=>s.completada); }); p.completado=(p.tareas||[]).length>0 && p.tareas.every(t=>t.completada); }
+    function findTarea(tid){ return (current?.tareas||[]).find(t=>t.id===tid); }
+    function recompute(){ (current.tareas||[]).forEach(t=>{ if((t.subtareas||[]).length) t.completada=t.subtareas.every(s=>s.completada); }); }
 
-    async function agregarPaso(){ const nombre=prompt('Nombre de la nueva etapa:'); if(!nombre?.trim())return; current.pasos=current.pasos||[]; current.pasos.push({id:genId(),nombre:nombre.trim(),orden:current.pasos.length+1,completado:false,tareas:[]}); await saveCurrent(['pasos']); renderDetalle(); }
-    async function renamePaso(pid){ const p=findPaso(pid); if(!p)return; const n=prompt('Nuevo nombre de la etapa:',p.nombre); if(n===null||!n.trim())return; p.nombre=n.trim(); await saveCurrent(['pasos']); renderDetalle(); }
-    async function deletePaso(pid){ if(!confirm('¿Eliminar esta etapa y sus tareas?'))return; current.pasos=(current.pasos||[]).filter(p=>p.id!==pid); await saveCurrent(['pasos']); renderDetalle(); }
-    async function agregarTarea(pid){ const titulo=prompt('Título de la tarea:'); if(!titulo?.trim())return; const p=findPaso(pid); if(!p)return; p.tareas=p.tareas||[]; p.tareas.push({id:genId(),titulo:titulo.trim(),completada:false,status:'Hacer',fecha_limite:null,responsable:'',subtareas:[]}); recompute(p); await saveCurrent(['pasos']); renderDetalle(); }
-    function openTaskModal(pid,tid){
-        const t=findTarea(pid,tid);
+    function findTarea(tid){ return (current?.tareas||[]).find(t=>t.id===tid); }
+    async function agregarTarea(){ const titulo=prompt('Título de la tarea:'); if(!titulo?.trim())return; current.tareas=current.tareas||[]; current.tareas.push({id:genId(),titulo:titulo.trim(),completada:false,status:'Hacer',fecha_limite:null,responsable:'',subtareas:[]}); await saveCurrent(['tareas']); renderDetalle(); }
+    function openTaskModal(tid){
+        const t=findTarea(tid);
         if(!t) return;
         const p=findPaso(pid);
 
@@ -1393,12 +1426,6 @@ window.ProyectosModule = (function () {
             <div class="px-6 py-4 border-b border-outline-variant/20 bg-surface-container/60 flex items-center justify-between gap-4 flex-shrink-0">
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2 flex-wrap mb-1">
-                        <span class="text-[11px] font-label-bold text-primary tracking-widest uppercase flex items-center gap-1">
-                            <span class="material-symbols-outlined text-[14px]">view_timeline</span> Etapa:
-                        </span>
-                        <select id="tm-step" class="sq-input !py-0.5 !px-2 text-xs font-label-bold rounded-lg bg-surface-container-high border-outline-variant/40 max-w-[200px]" title="Mover a otra etapa">
-                            ${(current.pasos||[]).map(s=>`<option value="${s.id}" ${s.id===pid?'selected':''}>${escapeHtml(s.nombre)}</option>`).join('')}
-                        </select>
                         <span class="text-xs text-on-surface-variant font-mono">#${escapeHtml(t.id)}</span>
                     </div>
                     <input id="tm-title" class="sq-input w-full font-headline-md text-on-surface !py-1 text-base md:text-lg font-bold bg-transparent border-transparent hover:border-outline-variant/40 focus:border-primary transition-all rounded-lg" value="${escapeAttr(t.titulo||'')}" placeholder="Título de la tarea">
@@ -1733,7 +1760,7 @@ window.ProyectosModule = (function () {
                     try { await API.delete(`/proyectos/${current.id}/bitacora/${bitEntry.id}`); } catch(e) {}
                 }
                 current.bitacora = (current.bitacora || []).filter(b => b.id !== removed.id && b.archivo?.path !== removed.path);
-                await saveCurrent(['pasos', 'bitacora']);
+                await saveCurrent(['tareas', 'bitacora']);
                 renderTaskAttachments();
                 showToast('Adjunto eliminado', 'success');
             }
@@ -1769,10 +1796,9 @@ window.ProyectosModule = (function () {
                     if (!res.ok) throw new Error(data.error || data.detail || 'Error al subir');
 
                     current.bitacora = data.bitacora || current.bitacora;
-                    if (data.pasos) {
-                        current.pasos = data.pasos;
-                        const freshPaso = findPaso(pid);
-                        const freshTarea = freshPaso?.tareas?.find(x => String(x.id) === String(t.id));
+                    if (data.tareas) {
+                        current.tareas = data.tareas;
+                        const freshTarea = findTarea(t.id);
                         if (freshTarea) t.archivos = freshTarea.archivos || [];
                     } else if (data.entry && data.entry.archivo) {
                         t.archivos.unshift({
@@ -1784,7 +1810,7 @@ window.ProyectosModule = (function () {
                             fecha: data.entry.fecha,
                             autor: data.entry.autor
                         });
-                        await saveCurrent(['pasos']);
+                        await saveCurrent(['tareas']);
                     }
                     successCount++;
                 } catch(e) {
@@ -1945,19 +1971,19 @@ window.ProyectosModule = (function () {
                 recompute(p);
             }
 
-            await saveCurrent(['pasos']);
+            await saveCurrent(['tareas']);
             showToast('Tarea actualizada correctamente', 'success');
             window._tmCleanAndClose();
             renderDetalle();
         };
     }
-    async function editTarea(pid,tid){ const t=findTarea(pid,tid); if(!t)return; const n=prompt('Editar tarea:',t.titulo); if(n===null||!n.trim())return; t.titulo=n.trim(); await saveCurrent(['pasos']); renderDetalle(); }
-    async function deleteTarea(pid,tid){ const p=findPaso(pid); if(!p||!confirm('¿Eliminar esta tarea?'))return; p.tareas=(p.tareas||[]).filter(t=>t.id!==tid); recompute(p); await saveCurrent(['pasos']); renderDetalle(); }
-    async function agregarSubtarea(pid,tid){ const titulo=prompt('Título de la subtarea:'); if(!titulo?.trim())return; const t=findTarea(pid,tid); if(!t)return; t.subtareas=t.subtareas||[]; t.subtareas.push({id:genId(),titulo:titulo.trim(),completada:false}); recompute(findPaso(pid)); await saveCurrent(['pasos']); renderDetalle(); }
-    async function editSubtarea(pid,tid,sid){ const s=findTarea(pid,tid)?.subtareas?.find(x=>x.id===sid); if(!s)return; const n=prompt('Editar subtarea:',s.titulo); if(n===null||!n.trim())return; s.titulo=n.trim(); await saveCurrent(['pasos']); renderDetalle(); }
-    async function deleteSubtarea(pid,tid,sid){ const p=findPaso(pid); const t=findTarea(pid,tid); if(!t)return; t.subtareas=(t.subtareas||[]).filter(s=>s.id!==sid); recompute(p); await saveCurrent(['pasos']); renderDetalle(); }
-    async function toggleTarea(pid,tid,sid){ const p=findPaso(pid); const t=findTarea(pid,tid); if(!t)return; if(sid){ const s=(t.subtareas||[]).find(x=>x.id===sid); if(!s)return; s.completada=!s.completada; } else { if((t.subtareas||[]).length)return; t.completada=!t.completada; } recompute(p); await saveCurrent(['pasos']); renderDetalle(); }
-    async function updateTareaField(pid,tid,field,val){ const t=findTarea(pid,tid); if(!t)return; t[field]=val||null; await saveCurrent(['pasos']); const st=document.getElementById('save-status'); if(st){st.textContent='Guardado'; setTimeout(()=>st.textContent='',1200);} }
+    async function editTarea(tid){ const t=findTarea(tid); if(!t)return; const n=prompt('Editar tarea:',t.titulo); if(n===null||!n.trim())return; t.titulo=n.trim(); await saveCurrent(['tareas']); renderDetalle(); }
+    async function deleteTarea(tid){ if(!confirm('¿Eliminar esta tarea?'))return; current.tareas=(current.tareas||[]).filter(t=>t.id!==tid); await saveCurrent(['tareas']); renderDetalle(); }
+    async function agregarSubtarea(tid){ const titulo=prompt('Título de la subtarea:'); if(!titulo?.trim())return; const t=findTarea(tid); if(!t)return; t.subtareas=t.subtareas||[]; t.subtareas.push({id:genId(),titulo:titulo.trim(),completada:false}); await saveCurrent(['tareas']); renderDetalle(); }
+    async function editSubtarea(tid,sid){ const t=findTarea(tid); if(!t)return; const s=t.subtareas?.find(x=>x.id===sid); if(!s)return; const n=prompt('Editar subtarea:',s.titulo); if(n===null||!n.trim())return; s.titulo=n.trim(); await saveCurrent(['tareas']); renderDetalle(); }
+    async function deleteSubtarea(tid,sid){ const t=findTarea(tid); if(!t)return; t.subtareas=(t.subtareas||[]).filter(s=>s.id!==sid); await saveCurrent(['tareas']); renderDetalle(); }
+    async function toggleTarea(tid,sid){ const t=findTarea(tid); if(!t)return; if(sid){ const s=(t.subtareas||[]).find(x=>x.id===sid); if(!s)return; s.completada=!s.completada; } else { if((t.subtareas||[]).length)return; t.completada=!t.completada; } await saveCurrent(['tareas']); renderDetalle(); }
+    async function updateTareaField(tid,field,val){ const t=findTarea(tid); if(!t)return; t[field]=val||null; await saveCurrent(['tareas']); const st=document.getElementById('save-status'); if(st){st.textContent='Guardado'; setTimeout(()=>st.textContent='',1200);} }
 
     async function toggleBom(idx,key,val){
         if(!current.bom||!current.bom[idx])return;
@@ -2128,20 +2154,34 @@ window.ProyectosModule = (function () {
     function recalcCostos(){ const v=id=>Number(document.getElementById(id)?.value)||0; const total=v('cr-materiales')+v('cr-mano')+v('cr-logistica')+v('cr-otros'); const el=document.getElementById('cr-total'); if(el) el.textContent=formatCurrency(total); }
     async function guardarCostosReales(){
         const v=id=>Number(document.getElementById(id)?.value)||0;
-        current.costos_reales={...(current.costos_reales||{}), materiales:v('cr-materiales'), mano_obra:v('cr-mano'), logistica:v('cr-logistica'), otros:v('cr-otros'), notas:(document.getElementById('cr-notas')?.value||'').trim()};
+        const pct1 = Number((current.costos_reales||{}).pago_anticipo_pct || 60);
+        const pct2 = Number((current.costos_reales||{}).pago_contraentrega_pct || 40);
+        current.costos_reales={...(current.costos_reales||{}), materiales:v('cr-materiales'), mano_obra:v('cr-mano'), logistica:v('cr-logistica'), otros:v('cr-otros'), pago_anticipo_pct:pct1, pago_contraentrega_pct:pct2, notas:(document.getElementById('cr-notas')?.value||'').trim()};
         await saveCurrent(['costos_reales']); renderDetalle(); showToast('Costos reales guardados','success');
+    }
+    async function setPagoAnticipo(val){
+        current.costos_reales = current.costos_reales || {};
+        current.costos_reales.pago_anticipo_pct = Number(val)||0;
+        current.costos_reales.pago_contraentrega_pct = Number(current.costos_reales.pago_contraentrega_pct || 40);
+        await saveCurrent(['costos_reales']); renderDetalle();
+    }
+    async function setPagoContraentrega(val){
+        current.costos_reales = current.costos_reales || {};
+        current.costos_reales.pago_contraentrega_pct = Number(val)||0;
+        current.costos_reales.pago_anticipo_pct = Number(current.costos_reales.pago_anticipo_pct || 60);
+        await saveCurrent(['costos_reales']); renderDetalle();
     }
 
     async function saveCurrent(fields){
         if(!current||saving) return; saving=true; const st=document.getElementById('save-status'); if(st) st.textContent='Guardando...';
         try{
             const body={};
-            if(!fields || fields.includes('pasos')) body.pasos=current.pasos||[];
+            if(!fields || fields.includes('tareas')) body.tareas=current.tareas||[];
             if(!fields || fields.includes('bom')) body.bom=current.bom||[];
             if(!fields || fields.includes('bitacora')) body.bitacora=current.bitacora||[];
             if(!fields || fields.includes('costos_reales')) body.costos_reales=current.costos_reales||{};
             const res=await API.put(`/proyectos/${current.id}`, body);
-            if(res){ current={...current,...res, pasos:res.pasos??current.pasos, bom:res.bom??current.bom, bitacora:res.bitacora??current.bitacora, costos_reales:res.costos_reales??current.costos_reales}; }
+            if(res){ current={...current,...res, tareas:res.tareas??current.tareas, bom:res.bom??current.bom, bitacora:res.bitacora??current.bitacora, costos_reales:res.costos_reales??current.costos_reales}; }
             if(st) st.textContent='Guardado';
             setTimeout(()=>{ const s=document.getElementById('save-status'); if(s) s.textContent=''; },1200);
         } catch(e){ showToast(e.message||'Error al guardar','error'); if(st) st.textContent='Error'; }
@@ -2158,13 +2198,10 @@ window.ProyectosModule = (function () {
 
     async function agregarTareaRapida(){
         const titulo=prompt('Título de la tarea:'); if(!titulo?.trim()) return;
-        current.pasos=current.pasos||[];
-        let p=current.pasos[0];
-        if(!p){ p={id:genId(),nombre:'General',orden:1,completado:false,tareas:[]}; current.pasos.push(p); }
-        p.tareas=p.tareas||[];
-        p.tareas.push({id:genId(),titulo:titulo.trim(),completada:false,status:'Hacer',fecha_limite:null,responsable:'',subtareas:[]});
-        recompute(p);
-        await saveCurrent(['pasos']);
+        current.tareas=current.tareas||[];
+        current.tareas.push({id:genId(),titulo:titulo.trim(),completada:false,status:'Hacer',fecha_limite:null,responsable:'',subtareas:[]});
+        recompute();
+        await saveCurrent(['tareas']);
         renderDetalle();
     }
     function sortTasks(key){ if(taskSort.key===key) taskSort.dir=taskSort.dir==='asc'?'desc':'asc'; else {taskSort.key=key; taskSort.dir='asc';} renderDetalle(); }
@@ -2172,7 +2209,7 @@ window.ProyectosModule = (function () {
     function prevTaskPage(){ if(taskPage>1){taskPage--;renderDetalle();} }
     function nextTaskPage(){ const total=flattenTasks().length; const pages=Math.max(1,Math.ceil(total/taskPageSize)); if(taskPage<pages){taskPage++;renderDetalle();} }
 
-    return { init, openNuevaInstalacion, onCotizacionChange, crearInstalacion, openDetalle: (id)=>window.location.hash='#proyectos/'+id, setTab, agregarPaso, renamePaso, deletePaso, agregarTarea, editTarea, deleteTarea, openTaskModal, agregarSubtarea, editSubtarea, deleteSubtarea, toggleTarea, updateTareaField, agregarTareaRapida, sortTasks, setTaskPageSize, prevTaskPage, nextTaskPage, setTaskFilter, toggleTaskFilter, resetTaskFilters, setBomFilter, resetBomFilters, toggleBom, updateBomQty, updateBomPrecio, updateBomNombre, addBomItem, removeBomItem, addBomFromInventario, onBomCatChange, addBomFiltered, agregarBitacora, deleteBitacora, editBitacora, createTag, deleteTag, guardarCostosReales, recalcCostos, eliminar, setDocFilter, toggleDocFilter, resetDocFilters, setDocVista };
+    return { init, openNuevaInstalacion, onCotizacionChange, crearInstalacion, openDetalle: (id)=>window.location.hash='#proyectos/'+id, setTab, agregarTarea, editTarea, deleteTarea, openTaskModal, agregarSubtarea, editSubtarea, deleteSubtarea, toggleTarea, updateTareaField, agregarTareaRapida, sortTasks, setTaskPageSize, prevTaskPage, nextTaskPage, setTaskFilter, toggleTaskFilter, resetTaskFilters, setBomFilter, resetBomFilters, toggleBom, updateBomQty, updateBomPrecio, updateBomNombre, addBomItem, removeBomItem, addBomFromInventario, onBomCatChange, addBomFiltered, agregarBitacora, deleteBitacora, editBitacora, createTag, deleteTag, guardarCostosReales, recalcCostos, setPagoAnticipo, setPagoContraentrega, eliminar, setDocFilter, toggleDocFilter, resetDocFilters, setDocVista };
 })();
 
 window.renderProyectos = function(id) { ProyectosModule.init(id); };
