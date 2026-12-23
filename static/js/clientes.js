@@ -217,6 +217,10 @@ function changePage(delta) {
     fetchClientes();
 }
 
+let currentClienteStep = 1;
+let currentTipoSistema = 'on_grid';
+let currentFuentePerfil = 'manual';
+
 async function openClienteModal(id = null) {
     let c = {
         nombre: '', cedula_nit: '', direccion: '', telefono: '', correo: '',
@@ -235,238 +239,356 @@ async function openClienteModal(id = null) {
     }
     currentArchivos = Array.isArray(c.archivos_json) ? c.archivos_json : [];
 
+    // Restaurar tipo de sistema y fuente del perfil desde cargas_offgrid_json si existen
+    const cargasData = c.cargas_offgrid_json || {};
+    currentClienteStep = 1;
+    currentTipoSistema = cargasData.tipo_sistema || (cargasData.activo ? 'off_grid' : 'on_grid');
+    currentFuentePerfil = cargasData.fuente_perfil || (cargasData.activo ? 'cargas' : 'manual');
+
     const modalHtml = `
-        <div class="p-8 fade-in">
-            <div class="sq-modal-header">
+        <div class="p-6 lg:p-8 fade-in">
+            <div class="sq-modal-header !mb-4">
                 <div>
                     <h2 class="font-headline-md text-headline-md text-on-surface leading-tight">${id ? 'Editar' : 'Nuevo'} Cliente</h2>
-                    <p class="text-sm text-on-surface-variant mt-1">Los campos marcados con * son obligatorios.</p>
+                    <p class="text-xs text-on-surface-variant mt-1">Los campos marcados con * son obligatorios.</p>
                 </div>
                 <button type="button" class="sq-modal-close" onclick="cerrarClienteModal()" title="Cerrar" aria-label="Cerrar la ventana del cliente">
                     <span class="material-symbols-outlined">close</span>
                 </button>
             </div>
+
+            <!-- Stepper 2 pasos -->
+            <div class="flex items-center gap-2 mb-6 bg-surface-container-low p-1.5 rounded-xl border border-outline-variant/20" id="cliente-stepper">
+                <button type="button" id="cli-step-btn-1" onclick="goToClienteStep(1)" class="flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-label-bold transition-all bg-primary text-on-primary shadow-sm">
+                    <span class="w-5 h-5 rounded-full bg-on-primary/15 flex items-center justify-center text-[11px] font-bold">1</span>
+                    <span>Datos Básicos y Documentos</span>
+                </button>
+                <span class="material-symbols-outlined text-on-surface-variant/40 text-[18px]">chevron_right</span>
+                <button type="button" id="cli-step-btn-2" onclick="goToClienteStep(2)" class="flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-label-bold transition-all text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high">
+                    <span class="w-5 h-5 rounded-full bg-surface-container-high flex items-center justify-center text-[11px] font-bold">2</span>
+                    <span>Perfil Energético</span>
+                </button>
+            </div>
+
             <!-- novalidate: sin él el navegador bloquea el submit en silencio cuando el
-                 campo inválido está en una pestaña oculta y el botón parece no hacer nada. -->
+                 campo inválido está en un paso oculto. -->
             <form id="cliente-form" novalidate onsubmit="saveCliente(event, ${id})">
-                <div class="sq-tabs mb-6" id="cliente-tabs">
-                    <button type="button" class="sq-tab active" onclick="switchClienteTab('datos')">Datos Básicos</button>
-                    <button type="button" class="sq-tab" onclick="switchClienteTab('perfil')">Perfil Energético</button>
-                    <button type="button" class="sq-tab" onclick="switchClienteTab('archivos')">Archivos Adjuntos</button>
-                </div>
 
-                <div id="tab-datos" class="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-5">
-                    <div class="md:col-span-3 sq-fieldset-title">Identificación del cliente</div>
-                    <div class="md:col-span-2">
-                        <label class="sq-label">Nombre / Razón Social *</label>
-                        <input type="text" name="nombre" class="sq-input" required value="${c.nombre}">
-                    </div>
-                    <div>
-                        <label class="sq-label">Cédula / NIT</label>
-                        <input type="text" name="cedula_nit" class="sq-input" value="${c.cedula_nit}">
-                    </div>
-                    <div>
-                        <label class="sq-label">Teléfono</label>
-                        <input type="text" name="telefono" class="sq-input" value="${c.telefono}">
-                    </div>
-                    <div class="md:col-span-2">
-                        <label class="sq-label">Correo</label>
-                        <input type="email" name="correo" class="sq-input" value="${c.correo}">
-                    </div>
-                    <div class="md:col-span-3 sq-fieldset-title mt-1">Ubicación</div>
-                    <div>
-                        <label class="sq-label">Departamento *</label>
-                        <select id="inp-departamento" name="departamento" class="sq-input" required>
-                            <option value="">Cargando departamentos…</option>
-                        </select>
-                    </div>
-                    <div class="md:col-span-2">
-                        <label class="sq-label">Municipio *</label>
-                        <select id="inp-municipio" name="municipio" class="sq-input" required disabled>
-                            <option value="">Selecciona primero un departamento</option>
-                        </select>
-                        <input type="hidden" id="inp-ciudad" name="ciudad" value="${c.municipio || c.ciudad || ''}">
-                    </div>
-                    <div class="md:col-span-3">
-                        <label class="sq-label">Dirección</label>
-                        <input type="text" name="direccion" class="sq-input" value="${c.direccion}">
-                    </div>
-                </div>
+                <!-- ═══════════════ PASO 1: DATOS BÁSICOS + ARCHIVOS ADJUNTOS ═══════════════ -->
+                <div id="cli-step-1" class="space-y-6">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-x-5 gap-y-4">
+                        <div class="md:col-span-3 sq-fieldset-title">Identificación del cliente</div>
+                        <div class="md:col-span-2">
+                            <label class="sq-label">Nombre / Razón Social *</label>
+                            <input type="text" name="nombre" class="sq-input" required value="${c.nombre}">
+                        </div>
+                        <div>
+                            <label class="sq-label">Cédula / NIT</label>
+                            <input type="text" name="cedula_nit" class="sq-input" value="${c.cedula_nit}">
+                        </div>
+                        <div>
+                            <label class="sq-label">Teléfono</label>
+                            <input type="text" name="telefono" class="sq-input" value="${c.telefono}">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="sq-label">Correo</label>
+                            <input type="email" name="correo" class="sq-input" value="${c.correo}">
+                        </div>
 
-                <div id="tab-perfil" class="hidden grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-5">
-                    <div class="md:col-span-3 bg-primary-container/10 border border-primary/30 rounded-xl p-5">
-                        <div class="flex items-start gap-3">
-                            <span class="material-symbols-outlined text-primary">analytics</span>
+                        <div class="md:col-span-3 sq-fieldset-title mt-1">Ubicación</div>
+                        <div>
+                            <label class="sq-label">Departamento *</label>
+                            <select id="inp-departamento" name="departamento" class="sq-input" required>
+                                <option value="">Cargando departamentos…</option>
+                            </select>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="sq-label">Municipio *</label>
+                            <select id="inp-municipio" name="municipio" class="sq-input" required disabled>
+                                <option value="">Selecciona primero un departamento</option>
+                            </select>
+                            <input type="hidden" id="inp-ciudad" name="ciudad" value="${c.municipio || c.ciudad || ''}">
+                        </div>
+                        <div class="md:col-span-3">
+                            <label class="sq-label">Dirección</label>
+                            <input type="text" name="direccion" class="sq-input" value="${c.direccion}">
+                        </div>
+                    </div>
+
+                    <!-- Archivos Adjuntos fusionados en Paso 1 -->
+                    <div class="pt-4 border-t border-outline-variant/20 space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div>
-                                <h3 class="font-label-bold text-on-surface">Importar perfil del analizador</h3>
-                                <p class="text-sm text-on-surface-variant mt-1">Sube un Excel horario para calcular la demanda, el consumo mensual estimado y el perfil horario del cliente.</p>
+                                <div class="sq-fieldset-title !mb-0">Archivos adjuntos del cliente</div>
+                                <p class="text-xs text-on-surface-variant">Fotos del sitio, recibos, planos o documentos soporte.</p>
+                            </div>
+                            <div>
+                                <input type="file" multiple class="hidden" id="cli-archivos-input" onchange="uploadClientFiles(this)">
+                                <button type="button" class="sq-btn sq-btn-secondary sq-btn-sm" onclick="document.getElementById('cli-archivos-input').click()">
+                                    <span class="material-symbols-outlined text-[18px]">upload_file</span> Subir Archivos
+                                </button>
                             </div>
                         </div>
-                        ${id ? `
-                        <div class="mt-4 flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-                            <input type="file" id="perfil-energetico-input" class="hidden" accept=".xlsx,.xls,.csv">
-                            <button type="button" class="sq-btn sq-btn-secondary sq-btn-sm whitespace-nowrap" onclick="document.getElementById('perfil-energetico-input').click()">
-                                <span class="material-symbols-outlined">upload_file</span> Seleccionar Excel
-                            </button>
-                            <span id="perfil-energetico-file-name" class="text-sm text-on-surface-variant">Ningún archivo seleccionado</span>
+                        <div id="cli-archivos-list" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <!-- Archivos irán aquí -->
                         </div>
-                        <div class="mt-5 pt-4 border-t border-primary/20">
+                        ${id ? '' : '<p class="text-[11px] text-amber-400">Si subes archivos ahora, se asociarán al pulsar "Guardar Cliente".</p>'}
+                    </div>
+                </div>
+
+                <!-- ═══════════════ PASO 2: PERFIL ENERGÉTICO ═══════════════ -->
+                <div id="cli-step-2" class="hidden space-y-6">
+
+                    <!-- 2.1 Tipo de Sistema -->
+                    <div>
+                        <div class="sq-fieldset-title mb-3">1. ¿Qué tipo de sistema necesita el cliente?</div>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3" id="cli-tipo-sistema-cards">
+                            <button type="button" onclick="selectTipoSistema('on_grid')" data-tipo="on_grid" class="cli-tipo-card text-left p-4 rounded-xl border transition-all bg-surface-container-low border-outline-variant/25 hover:border-primary/50">
+                                <div class="flex items-center gap-2.5 mb-1">
+                                    <span class="material-symbols-outlined text-primary text-[22px]">wb_sunny</span>
+                                    <span class="font-label-bold text-sm text-on-surface">On-Grid</span>
+                                </div>
+                                <p class="text-xs text-on-surface-variant leading-snug">Conectado a la red eléctrica, sin baterías.</p>
+                            </button>
+                            <button type="button" onclick="selectTipoSistema('on_grid_baterias')" data-tipo="on_grid_baterias" class="cli-tipo-card text-left p-4 rounded-xl border transition-all bg-surface-container-low border-outline-variant/25 hover:border-primary/50">
+                                <div class="flex items-center gap-2.5 mb-1">
+                                    <span class="material-symbols-outlined text-primary text-[22px]">battery_horiz_075</span>
+                                    <span class="font-label-bold text-sm text-on-surface">On-Grid con Baterías</span>
+                                </div>
+                                <p class="text-xs text-on-surface-variant leading-snug">Híbrido conectado a red + respaldo en baterías.</p>
+                            </button>
+                            <button type="button" onclick="selectTipoSistema('off_grid')" data-tipo="off_grid" class="cli-tipo-card text-left p-4 rounded-xl border transition-all bg-surface-container-low border-outline-variant/25 hover:border-primary/50">
+                                <div class="flex items-center gap-2.5 mb-1">
+                                    <span class="material-symbols-outlined text-primary text-[22px]">battery_charging_full</span>
+                                    <span class="font-label-bold text-sm text-on-surface">Off-Grid</span>
+                                </div>
+                                <p class="text-xs text-on-surface-variant leading-snug">Sistema autónomo aislado con banco de baterías.</p>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 2.2 Fuente del Perfil Energético -->
+                    <div>
+                        <div class="sq-fieldset-title mb-3">2. ¿Cómo deseas definir el consumo energético?</div>
+                        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5" id="cli-fuente-cards">
+                            <button type="button" onclick="selectFuentePerfil('recibo')" data-fuente="recibo" class="cli-fuente-card text-left p-3 rounded-xl border transition-all bg-surface-container-low border-outline-variant/25 hover:border-primary/50">
+                                <div class="flex items-center gap-2 mb-1">
+                                    <span class="material-symbols-outlined text-primary text-[18px]">receipt_long</span>
+                                    <span class="font-label-bold text-xs text-on-surface">Recibo de Energía</span>
+                                </div>
+                                <p class="text-[11px] text-on-surface-variant">Leer PDF o foto de factura</p>
+                            </button>
+                            <button type="button" onclick="selectFuentePerfil('analizador')" data-fuente="analizador" class="cli-fuente-card text-left p-3 rounded-xl border transition-all bg-surface-container-low border-outline-variant/25 hover:border-primary/50">
+                                <div class="flex items-center gap-2 mb-1">
+                                    <span class="material-symbols-outlined text-primary text-[18px]">analytics</span>
+                                    <span class="font-label-bold text-xs text-on-surface">Analizador (Excel)</span>
+                                </div>
+                                <p class="text-[11px] text-on-surface-variant">Importar perfil horario</p>
+                            </button>
+                            <button type="button" onclick="selectFuentePerfil('manual')" data-fuente="manual" class="cli-fuente-card text-left p-3 rounded-xl border transition-all bg-surface-container-low border-outline-variant/25 hover:border-primary/50">
+                                <div class="flex items-center gap-2 mb-1">
+                                    <span class="material-symbols-outlined text-primary text-[18px]">edit_note</span>
+                                    <span class="font-label-bold text-xs text-on-surface">Ingreso Manual</span>
+                                </div>
+                                <p class="text-[11px] text-on-surface-variant">kWh promedio o mes a mes</p>
+                            </button>
+                            <button type="button" onclick="selectFuentePerfil('cargas')" data-fuente="cargas" class="cli-fuente-card text-left p-3 rounded-xl border transition-all bg-surface-container-low border-outline-variant/25 hover:border-primary/50">
+                                <div class="flex items-center gap-2 mb-1">
+                                    <span class="material-symbols-outlined text-primary text-[18px]">electrical_services</span>
+                                    <span class="font-label-bold text-xs text-on-surface">Lista de Equipos</span>
+                                </div>
+                                <p class="text-[11px] text-on-surface-variant">Calcular cargas Off-Grid</p>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 2.3 Panel dinámico según fuente -->
+                    <div class="space-y-4">
+                        <!-- Fuente: Recibo de Energía -->
+                        <div id="fuente-panel-recibo" class="hidden bg-primary-container/10 border border-primary/30 rounded-xl p-5 space-y-4">
                             <div class="flex items-start gap-3">
                                 <span class="material-symbols-outlined text-primary">receipt_long</span>
                                 <div>
-                                    <h3 class="font-label-bold text-on-surface">Crear perfil desde recibo</h3>
-                                    <p class="text-sm text-on-surface-variant mt-1">Carga un recibo PDF digital o una foto (JPG/PNG) para extraer consumo mensual, tarifa y valor facturado.</p>
+                                    <h3 class="font-label-bold text-on-surface">Lectura automática de recibo</h3>
+                                    <p class="text-xs text-on-surface-variant mt-1">Carga un recibo en PDF o imagen (JPG/PNG) y pulsa <strong>Leer Recibo</strong> para extraer consumo mensual, historial y tarifa.</p>
                                 </div>
                             </div>
-                            <div class="mt-3 flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-<input type="file" id="recibo-energetico-input" class="hidden" accept="application/pdf,.pdf,image/jpeg,image/png,.jpg,.jpeg,.png">
-<button type="button" class="sq-btn sq-btn-secondary sq-btn-sm whitespace-nowrap" onclick="document.getElementById('recibo-energetico-input').click()">
-<span class="material-symbols-outlined">upload_file</span> Seleccionar recibo
-</button>
-<button type="button" class="sq-btn sq-btn-secondary sq-btn-sm whitespace-nowrap" onclick="borrarPerfilEnergetico()">
-<span class="material-symbols-outlined">delete</span> Borrar lectura
-</button>
-                                <span id="recibo-energetico-file-name" class="text-sm text-on-surface-variant">Ningún recibo seleccionado</span>
+                            ${id ? `
+                            <div class="flex flex-wrap gap-2.5 items-center">
+                                <input type="file" id="recibo-energetico-input" class="hidden" accept="application/pdf,.pdf,image/jpeg,image/png,.jpg,.jpeg,.png">
+                                <button type="button" class="sq-btn sq-btn-secondary sq-btn-sm whitespace-nowrap" onclick="document.getElementById('recibo-energetico-input').click()">
+                                    <span class="material-symbols-outlined text-[18px]">upload_file</span> Seleccionar recibo
+                                </button>
+                                <button type="button" id="btn-leer-recibo" onclick="leerReciboEnergetico()" disabled class="sq-btn sq-btn-primary sq-btn-sm whitespace-nowrap opacity-50 cursor-not-allowed">
+                                    <span class="material-symbols-outlined text-[18px]">document_scanner</span> Leer Recibo
+                                </button>
+                                <button type="button" class="sq-btn sq-btn-ghost sq-btn-sm whitespace-nowrap text-on-surface-variant hover:text-error" onclick="borrarPerfilEnergetico()">
+                                    <span class="material-symbols-outlined text-[18px]">delete</span> Borrar lectura
+                                </button>
+                                <span id="recibo-energetico-file-name" class="text-xs text-on-surface-variant ml-1">Ningún recibo seleccionado</span>
                             </div>
+                            ` : `
+                            <p class="text-xs text-amber-400">Guarda primero el cliente para poder analizar el recibo en el servidor.</p>
+                            `}
                         </div>
-                        <div id="perfil-energetico-summary" class="mt-4"></div>
-                        <div class="mt-4 flex justify-end">
-                            <button type="button" class="sq-btn sq-btn-primary sq-btn-sm" onclick="cerrarClienteModal(true)">
-                                <span class="material-symbols-outlined">calculate</span> Continuar al dimensionamiento
-                            </button>
-                        </div>
-                        ` : `
-                        <p class="mt-4 text-sm text-on-surface-variant">Guarda primero el cliente para poder asociar el archivo a su perfil energético.</p>
-                        `}
-                    </div>
-                    <div class="md:col-span-3 sq-fieldset-title mt-1">Suministro y tarifa</div>
-                    <div>
-                        <label class="sq-label">Operador de Red</label>
-                        <input type="text" name="operador_red" class="sq-input" value="${c.operador_red}">
-                    </div>
-                    <div>
-                        <label class="sq-label">Tipo de Tarifa</label>
-                        <select name="tipo_tarifa" class="sq-input">
-                            <option value="Residencial" ${c.tipo_tarifa==='Residencial'?'selected':''}>Residencial</option>
-                            <option value="Comercial" ${c.tipo_tarifa==='Comercial'?'selected':''}>Comercial</option>
-                            <option value="Industrial" ${c.tipo_tarifa==='Industrial'?'selected':''}>Industrial</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="sq-label">Cargas Especiales (kWh/día)</label>
-                        <input type="number" step="any" name="cargas_especiales_kwh_dia" class="sq-input" value="${c.cargas_especiales_kwh_dia}" placeholder="Ej. Carro eléctrico 15 kWh/día">
-                    </div>
-                    
-                    <div class="md:col-span-3 bg-surface-container-high p-5 rounded-xl">
-                        <div class="flex justify-between items-center mb-4">
-                            <label class="sq-label !mb-0">Consumo Promedio Mensual (kWh)</label>
-                            <button type="button" class="sq-btn sq-btn-ghost sq-btn-sm" onclick="toggleHistorial()">
-                                Ingresar Historial (Mes a Mes)
-                            </button>
-                        </div>
-                        <input type="number" step="any" name="consumo_mensual_kwh" id="inp-consumo" oninput="actualizarAvisoPromedio()" class="sq-input text-lg font-bold text-primary" value="${c.consumo_mensual_kwh}">
-                        
-                        <div id="historial-grid" class="hidden grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-x-4 gap-y-3 mt-4 pt-4 border-t border-outline-variant">
-                            ${Array(12).fill(0).map((_,i) => `
-                                <div>
-                                    <label class="text-[10px] text-on-surface-variant uppercase ml-1 h-historial-label" data-indice="${i}">Mes ${i+1}</label>
-                                    <input type="number" step="any" class="sq-input h-historial" oninput="actualizarAvisoPromedio()" placeholder="kWh" value="${c.historial_consumo[i] || ''}">
-                                </div>
-                            `).join('')}
-                            <div id="historial-aviso" class="col-span-full text-xs text-on-surface-variant"></div>
-                            <div class="col-span-full flex justify-end mt-2">
-                                <button type="button" class="sq-btn sq-btn-secondary sq-btn-sm" onclick="calcularPromedio()">Calcular Promedio</button>
-                            </div>
-                        </div>
-                    </div>
 
-                    <div class="md:col-span-3 bg-surface-container-high p-5 rounded-xl">
-                        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <!-- Fuente: Analizador Excel -->
+                        <div id="fuente-panel-analizador" class="hidden bg-primary-container/10 border border-primary/30 rounded-xl p-5 space-y-4">
                             <div class="flex items-start gap-3">
-                                <span class="material-symbols-outlined text-primary">battery_charging_full</span>
+                                <span class="material-symbols-outlined text-primary">analytics</span>
                                 <div>
-                                    <h3 class="font-label-bold text-on-surface">Cargas del sistema off-grid</h3>
-                                    <p class="text-sm text-on-surface-variant mt-1">Agrega cada equipo con su potencia y las horas que funciona de día y de noche. La energía de las 24 h define el consumo, la energía sin sol el banco de baterías y la potencia simultánea el inversor.</p>
+                                    <h3 class="font-label-bold text-on-surface">Importar perfil del analizador</h3>
+                                    <p class="text-xs text-on-surface-variant mt-1">Sube un Excel o CSV horario para calcular la demanda, el consumo mensual estimado y el perfil horario del cliente.</p>
                                 </div>
                             </div>
-                            <button type="button" class="sq-btn sq-btn-secondary sq-btn-sm whitespace-nowrap" onclick="agregarCargaOffgrid()">
-                                <span class="material-symbols-outlined">add</span> Agregar equipo
-                            </button>
+                            ${id ? `
+                            <div class="flex flex-wrap gap-3 items-center">
+                                <input type="file" id="perfil-energetico-input" class="hidden" accept=".xlsx,.xls,.csv">
+                                <button type="button" class="sq-btn sq-btn-primary sq-btn-sm whitespace-nowrap" onclick="document.getElementById('perfil-energetico-input').click()">
+                                    <span class="material-symbols-outlined text-[18px]">upload_file</span> Seleccionar Excel / CSV
+                                </button>
+                                <span id="perfil-energetico-file-name" class="text-xs text-on-surface-variant">Ningún archivo seleccionado</span>
+                            </div>
+                            ` : `
+                            <p class="text-xs text-amber-400">Guarda primero el cliente para poder asociar el archivo Excel a su perfil energético.</p>
+                            `}
                         </div>
-                        <div class="mt-4 overflow-x-auto">
-                            <table class="sq-table sq-table-compact" id="offgrid-table">
-                                <thead>
-                                    <tr>
-                                        <th>Equipo</th>
-                                        <th>Cant.</th>
-                                        <th>Potencia (W)</th>
-                                        <th>Horas día</th>
-                                        <th>Horas noche</th>
-                                        <th>kWh/día</th>
-                                        <th title="Marcado: puede estar encendido al mismo tiempo que los demás equipos marcados">Simult.</th>
-                                        <th></th>
-                                    </tr>
-                                </thead>
-                                <tbody id="offgrid-rows"></tbody>
-                            </table>
-                        </div>
-                        <p id="offgrid-empty" class="text-sm text-on-surface-variant py-3">Aún no hay equipos en la lista.</p>
 
-                        <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mt-4 pt-4 border-t border-outline-variant/60">
-                            <div>
-                                <label class="sq-label text-[11px]">Voltaje banco (V)</label>
-                                <input type="number" min="1" step="any" id="offgrid-voltaje" class="sq-input sq-input-compact" value="48" oninput="recalcularCargasOffgrid()">
+                        <!-- Resumen compartido de Recibo / Analizador -->
+                        <div id="perfil-energetico-summary" class="hidden"></div>
+
+                        <!-- Fuente: Consumo Manual / Historial (visible en 'manual' y también tras leer 'recibo' o 'analizador' para ajustar) -->
+                        <div id="fuente-panel-manual" class="bg-surface-container-high p-5 rounded-xl space-y-4">
+                            <div class="flex flex-wrap justify-between items-center gap-2">
+                                <label class="sq-label !mb-0">Consumo Promedio Mensual (kWh)</label>
+                                <button type="button" id="btn-toggle-historial" class="sq-btn sq-btn-ghost sq-btn-sm" onclick="toggleHistorial()">
+                                    Ingresar Historial (Mes a Mes)
+                                </button>
                             </div>
-                            <div>
-                                <label class="sq-label text-[11px]">Días autonomía</label>
-                                <input type="number" min="1" step="1" id="offgrid-autonomia" class="sq-input sq-input-compact" value="1" oninput="recalcularCargasOffgrid()">
-                            </div>
-                            <div>
-                                <label class="sq-label text-[11px]">Descarga máx. (%)</label>
-                                <input type="number" min="10" max="100" step="any" id="offgrid-dod" class="sq-input sq-input-compact" value="80" oninput="recalcularCargasOffgrid()">
-                            </div>
-                            <div>
-                                <label class="sq-label text-[11px]">Eficiencia (%)</label>
-                                <input type="number" min="10" max="100" step="any" id="offgrid-eficiencia" class="sq-input sq-input-compact" value="85" oninput="recalcularCargasOffgrid()">
-                            </div>
-                            <div>
-                                <label class="sq-label text-[11px]">Margen inversor (%)</label>
-                                <input type="number" min="0" max="100" step="any" id="offgrid-margen" class="sq-input sq-input-compact" value="25" oninput="recalcularCargasOffgrid()">
+                            <input type="number" step="any" name="consumo_mensual_kwh" id="inp-consumo" oninput="actualizarAvisoPromedio()" class="sq-input text-lg font-bold text-primary" value="${c.consumo_mensual_kwh}">
+                            
+                            <div id="historial-grid" class="hidden grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-x-4 gap-y-3 pt-4 border-t border-outline-variant">
+                                ${Array(12).fill(0).map((_,i) => `
+                                    <div>
+                                        <label class="text-[10px] text-on-surface-variant uppercase ml-1 h-historial-label" data-indice="${i}">Mes ${i+1}</label>
+                                        <input type="number" step="any" class="sq-input h-historial" oninput="actualizarAvisoPromedio()" placeholder="kWh" value="${c.historial_consumo[i] || ''}">
+                                    </div>
+                                `).join('')}
+                                <div id="historial-aviso" class="col-span-full text-xs text-on-surface-variant"></div>
+                                <div class="col-span-full flex justify-end mt-2">
+                                    <button type="button" class="sq-btn sq-btn-secondary sq-btn-sm" onclick="calcularPromedio()">Calcular Promedio</button>
+                                </div>
                             </div>
                         </div>
-                        <div id="offgrid-resumen" class="mt-4"></div>
+
+                        <!-- Fuente: Cargas Off-Grid -->
+                        <div id="fuente-panel-cargas" class="hidden bg-surface-container-high p-5 rounded-xl">
+                            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                                <div class="flex items-start gap-3">
+                                    <span class="material-symbols-outlined text-primary">battery_charging_full</span>
+                                    <div>
+                                        <h3 class="font-label-bold text-on-surface">Cargas del sistema</h3>
+                                        <p class="text-xs text-on-surface-variant mt-1">Agrega cada equipo con su potencia y horas de uso día/noche para calcular el consumo, banco de baterías e inversor.</p>
+                                    </div>
+                                </div>
+                                <button type="button" class="sq-btn sq-btn-secondary sq-btn-sm whitespace-nowrap" onclick="agregarCargaOffgrid()">
+                                    <span class="material-symbols-outlined text-[18px]">add</span> Agregar equipo
+                                </button>
+                            </div>
+                            <div class="mt-4 overflow-x-auto">
+                                <table class="sq-table sq-table-compact" id="offgrid-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Equipo</th>
+                                            <th>Cant.</th>
+                                            <th>Potencia (W)</th>
+                                            <th>Horas día</th>
+                                            <th>Horas noche</th>
+                                            <th>kWh/día</th>
+                                            <th title="Marcado: puede estar encendido al mismo tiempo que los demás equipos marcados">Simult.</th>
+                                            <th></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="offgrid-rows"></tbody>
+                                </table>
+                            </div>
+                            <p id="offgrid-empty" class="text-sm text-on-surface-variant py-3">Aún no hay equipos en la lista.</p>
+
+                            <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mt-4 pt-4 border-t border-outline-variant/60">
+                                <div>
+                                    <label class="sq-label text-[11px]">Voltaje banco (V)</label>
+                                    <input type="number" min="1" step="any" id="offgrid-voltaje" class="sq-input sq-input-compact" value="48" oninput="recalcularCargasOffgrid()">
+                                </div>
+                                <div>
+                                    <label class="sq-label text-[11px]">Días autonomía</label>
+                                    <input type="number" min="1" step="1" id="offgrid-autonomia" class="sq-input sq-input-compact" value="1" oninput="recalcularCargasOffgrid()">
+                                </div>
+                                <div>
+                                    <label class="sq-label text-[11px]">Descarga máx. (%)</label>
+                                    <input type="number" min="10" max="100" step="any" id="offgrid-dod" class="sq-input sq-input-compact" value="80" oninput="recalcularCargasOffgrid()">
+                                </div>
+                                <div>
+                                    <label class="sq-label text-[11px]">Eficiencia (%)</label>
+                                    <input type="number" min="10" max="100" step="any" id="offgrid-eficiencia" class="sq-input sq-input-compact" value="85" oninput="recalcularCargasOffgrid()">
+                                </div>
+                                <div>
+                                    <label class="sq-label text-[11px]">Margen inversor (%)</label>
+                                    <input type="number" min="0" max="100" step="any" id="offgrid-margen" class="sq-input sq-input-compact" value="25" oninput="recalcularCargasOffgrid()">
+                                </div>
+                            </div>
+                            <div id="offgrid-resumen" class="mt-4"></div>
+                        </div>
                     </div>
 
-                    <div>
-                        <label class="sq-label">Costo Actual $/kWh *</label>
-                        <input type="number" min="0" step="any" name="costo_kwh" class="sq-input" required value="${c.costo_kwh}">
-                    </div>
-                    <div class="md:col-span-2">
-                        <label class="sq-label">Horas Sol Pico (HSP)</label>
-                        <input type="number" step="any" min="0" max="24" id="inp-hsp" name="hsp" class="sq-input" value="${c.hsp}">
-                        <p id="hsp-status" class="text-xs text-on-surface-variant mt-2">Se calcula automáticamente al seleccionar el municipio y puedes ajustarla manualmente.</p>
+                    <!-- 2.4 Suministro y Tarifa (adaptado según tipo de sistema) -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-x-5 gap-y-4 pt-2 border-t border-outline-variant/20">
+                        <div class="md:col-span-3 sq-fieldset-title">3. Suministro, tarifa y radiación</div>
+                        <div class="cli-red-field">
+                            <label class="sq-label">Operador de Red</label>
+                            <input type="text" name="operador_red" class="sq-input" value="${c.operador_red}">
+                        </div>
+                        <div class="cli-red-field">
+                            <label class="sq-label">Tipo de Tarifa</label>
+                            <select name="tipo_tarifa" class="sq-input">
+                                <option value="Residencial" ${c.tipo_tarifa==='Residencial'?'selected':''}>Residencial</option>
+                                <option value="Comercial" ${c.tipo_tarifa==='Comercial'?'selected':''}>Comercial</option>
+                                <option value="Industrial" ${c.tipo_tarifa==='Industrial'?'selected':''}>Industrial</option>
+                            </select>
+                        </div>
+                        <div class="cli-red-field">
+                            <label class="sq-label">Costo Actual $/kWh *</label>
+                            <input type="number" min="0" step="any" name="costo_kwh" class="sq-input" required value="${c.costo_kwh}">
+                        </div>
+                        <div>
+                            <label class="sq-label">Cargas Especiales (kWh/día)</label>
+                            <input type="number" step="any" name="cargas_especiales_kwh_dia" class="sq-input" value="${c.cargas_especiales_kwh_dia}" placeholder="Ej. Carro eléctrico 15 kWh/día">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="sq-label">Horas Sol Pico (HSP)</label>
+                            <input type="number" step="any" min="0" max="24" id="inp-hsp" name="hsp" class="sq-input" value="${c.hsp}">
+                            <p id="hsp-status" class="text-xs text-on-surface-variant mt-1.5">Se calcula automáticamente al seleccionar el municipio y puedes ajustarla manualmente.</p>
+                        </div>
                     </div>
                 </div>
 
-                <div id="tab-archivos" class="hidden flex flex-col gap-5">
-                    <div class="bg-surface-container-low border border-outline-variant/30 border-dashed rounded-xl p-6 text-center">
-                        <span class="material-symbols-outlined text-4xl text-on-surface-variant mb-2">upload_file</span>
-                        <h4 class="font-bold text-on-surface mb-1">Subir Archivos</h4>
-                        <p class="text-sm text-on-surface-variant mb-4">Fotos, PDFs de la factura, planos, etc.</p>
-                        <input type="file" multiple class="hidden" id="cli-archivos-input" onchange="uploadClientFiles(this)">
-                        <button type="button" class="sq-btn sq-btn-secondary sq-btn-sm mx-auto" onclick="document.getElementById('cli-archivos-input').click()">
-                            Seleccionar Archivos
+                <!-- Footer dinámico según paso -->
+                <div class="sq-modal-footer flex-wrap gap-2">
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="cli-btn-prev" onclick="goToClienteStep(1)" class="sq-btn sq-btn-ghost hidden">
+                            <span class="material-symbols-outlined text-[18px]">arrow_back</span> Volver a Datos
                         </button>
+                        <button type="button" class="sq-btn sq-btn-ghost" onclick="cerrarClienteModal()">Cancelar</button>
                     </div>
-                    <div id="cli-archivos-list" class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-2">
-                        <!-- Archivos irán aquí -->
+                    <div class="flex items-center gap-2 ml-auto">
+                        <button type="button" id="cli-btn-next" onclick="goToClienteStep(2)" class="sq-btn sq-btn-secondary">
+                            Siguiente: Perfil Energético <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+                        </button>
+                        ${id ? `
+                        <button type="button" id="cli-btn-dim" onclick="cerrarClienteModal(true)" class="sq-btn sq-btn-secondary hidden">
+                            <span class="material-symbols-outlined text-[18px]">calculate</span> Ir al dimensionamiento
+                        </button>` : ''}
+                        <button type="submit" class="sq-btn sq-btn-primary">Guardar Cliente</button>
                     </div>
-                    ${id ? '<p class="text-xs text-on-surface-variant">Los archivos se guardan en el momento en que los seleccionas.</p>' : '<p class="text-xs text-amber-400">Encima ves los archivos ya cargados, pero todavía no están asociados a ningún cliente: pulsa "Guardar Cliente" para registrarlos.</p>'}
-                </div>
-
-                <div class="sq-modal-footer">
-                    <button type="button" class="sq-btn sq-btn-ghost" onclick="cerrarClienteModal()">Cancelar</button>
-                    <button type="submit" class="sq-btn sq-btn-primary">Guardar Cliente</button>
                 </div>
             </form>
         </div>
@@ -474,12 +596,14 @@ async function openClienteModal(id = null) {
     openModal(modalHtml, '4xl');
     clienteModalId = id;
     clienteFormSucio = false;
-    // Cualquier edición (o archivo recién subido) marca el formulario como pendiente
-    // de guardar; el guardián lo persiste antes de cerrar.
     const form = document.getElementById('cliente-form');
     form.addEventListener('input', () => { clienteFormSucio = true; });
     form.addEventListener('change', () => { clienteFormSucio = true; });
     beforeModalClose = asegurarClienteGuardadoAntesDeCerrar;
+
+    goToClienteStep(1);
+    selectTipoSistema(currentTipoSistema, { silent: true });
+    selectFuentePerfil(currentFuentePerfil, { silent: true });
     toggleHistorial(true);
     renderClientArchivos();
     initSelectoresUbicacion(c);
@@ -488,15 +612,93 @@ async function openClienteModal(id = null) {
     else actualizarAvisoPromedio();
 }
 
-function switchClienteTab(tab) {
-    document.querySelectorAll('#cliente-tabs .sq-tab').forEach(t => t.classList.remove('active'));
-    document.querySelector(`#cliente-tabs button[onclick*="${tab}"]`).classList.add('active');
-    
-    document.getElementById('tab-datos').classList.add('hidden');
-    document.getElementById('tab-perfil').classList.add('hidden');
-    document.getElementById('tab-archivos').classList.add('hidden');
-    
-    document.getElementById(`tab-${tab}`).classList.remove('hidden');
+function goToClienteStep(step) {
+    currentClienteStep = step === 2 ? 2 : 1;
+    const step1 = document.getElementById('cli-step-1');
+    const step2 = document.getElementById('cli-step-2');
+    const btn1 = document.getElementById('cli-step-btn-1');
+    const btn2 = document.getElementById('cli-step-btn-2');
+    const prevBtn = document.getElementById('cli-btn-prev');
+    const nextBtn = document.getElementById('cli-btn-next');
+    const dimBtn = document.getElementById('cli-btn-dim');
+
+    if (step1) step1.classList.toggle('hidden', currentClienteStep !== 1);
+    if (step2) step2.classList.toggle('hidden', currentClienteStep !== 2);
+
+    if (btn1 && btn2) {
+        if (currentClienteStep === 1) {
+            btn1.className = 'flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-label-bold transition-all bg-primary text-on-primary shadow-sm';
+            btn2.className = 'flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-label-bold transition-all text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high';
+        } else {
+            btn2.className = 'flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-label-bold transition-all bg-primary text-on-primary shadow-sm';
+            btn1.className = 'flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-label-bold transition-all text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high';
+        }
+    }
+
+    if (prevBtn) prevBtn.classList.toggle('hidden', currentClienteStep === 1);
+    if (nextBtn) nextBtn.classList.toggle('hidden', currentClienteStep === 2);
+    if (dimBtn) dimBtn.classList.toggle('hidden', currentClienteStep === 1);
+}
+
+function selectTipoSistema(tipo, { silent = false } = {}) {
+    currentTipoSistema = tipo || 'on_grid';
+    document.querySelectorAll('.cli-tipo-card').forEach(btn => {
+        const active = btn.dataset.tipo === currentTipoSistema;
+        btn.classList.toggle('border-primary', active);
+        btn.classList.toggle('bg-primary/10', active);
+        btn.classList.toggle('shadow-sm', active);
+        btn.classList.toggle('border-outline-variant/25', !active);
+        btn.classList.toggle('bg-surface-container-low', !active);
+    });
+
+    // En Off-Grid no se requieren los campos de operador de red ni tarifa
+    const isOffGrid = currentTipoSistema === 'off_grid';
+    document.querySelectorAll('.cli-red-field').forEach(el => {
+        el.classList.toggle('hidden', isOffGrid);
+    });
+    const costoInp = document.querySelector('[name="costo_kwh"]');
+    if (costoInp) {
+        if (isOffGrid) {
+            costoInp.removeAttribute('required');
+        } else {
+            costoInp.setAttribute('required', 'required');
+        }
+    }
+
+    if (!silent) {
+        clienteFormSucio = true;
+        if (isOffGrid && currentFuentePerfil !== 'cargas' && currentFuentePerfil !== 'manual') {
+            selectFuentePerfil('cargas', { silent: true });
+        }
+    }
+}
+
+function selectFuentePerfil(fuente, { silent = false } = {}) {
+    currentFuentePerfil = fuente || 'manual';
+    document.querySelectorAll('.cli-fuente-card').forEach(btn => {
+        const active = btn.dataset.fuente === currentFuentePerfil;
+        btn.classList.toggle('border-primary', active);
+        btn.classList.toggle('bg-primary/10', active);
+        btn.classList.toggle('shadow-sm', active);
+        btn.classList.toggle('border-outline-variant/25', !active);
+        btn.classList.toggle('bg-surface-container-low', !active);
+    });
+
+    const pRecibo = document.getElementById('fuente-panel-recibo');
+    const pAnalizador = document.getElementById('fuente-panel-analizador');
+    const pManual = document.getElementById('fuente-panel-manual');
+    const pCargas = document.getElementById('fuente-panel-cargas');
+    const pSummary = document.getElementById('perfil-energetico-summary');
+
+    if (pRecibo) pRecibo.classList.toggle('hidden', currentFuentePerfil !== 'recibo');
+    if (pAnalizador) pAnalizador.classList.toggle('hidden', currentFuentePerfil !== 'analizador');
+    if (pCargas) pCargas.classList.toggle('hidden', currentFuentePerfil !== 'cargas');
+    // Mostrar resumen gráfico en recibo y analizador
+    if (pSummary) pSummary.classList.toggle('hidden', currentFuentePerfil !== 'recibo' && currentFuentePerfil !== 'analizador');
+    // Mostrar el bloque de consumo promedio / historial en 'manual', 'recibo' y 'analizador' (para ver/ajustar el resultado), pero ocultarlo en 'cargas'
+    if (pManual) pManual.classList.toggle('hidden', currentFuentePerfil === 'cargas');
+
+    if (!silent) clienteFormSucio = true;
 }
 
 
@@ -640,15 +842,15 @@ function calcularPromedio() {
 
 async function saveCliente(e, id) {
     e.preventDefault();
-    // Un campo inválido dentro de una pestaña oculta no puede mostrar el aviso del
-    // navegador (el botón parecía no hacer nada): se abre la pestaña y se enfoca.
+    // Un campo inválido dentro de un paso oculto no puede mostrar el aviso del
+    // navegador: se cambia al paso correspondiente y se enfoca.
     const form = document.getElementById('cliente-form');
     if (form && !form.checkValidity()) {
         const malo = [...form.elements].find(el => el.willValidate && !el.checkValidity());
         if (malo) {
-            const pestana = malo.closest('[id^="tab-"]');
-            if (pestana && pestana.classList.contains('hidden')) {
-                switchClienteTab(pestana.id.replace('tab-', ''));
+            const paso = malo.closest('[id^="cli-step-"]');
+            if (paso && paso.classList.contains('hidden')) {
+                goToClienteStep(Number(paso.id.replace('cli-step-', '')) || 1);
             }
             malo.focus();
             malo.reportValidity();
@@ -690,7 +892,12 @@ function recolectarDatosCliente() {
     data.archivos_json = currentArchivos;
     // La lista off-grid se lee del DOM porque sus filas se agregan y eliminan
     // dinámicamente y no participan del FormData.
-    if (typeof leerCargasOffgrid === 'function') data.cargas_offgrid_json = leerCargasOffgrid();
+    const offgridBase = typeof leerCargasOffgrid === 'function' ? leerCargasOffgrid() : { activo: false, equipos: [], parametros: {} };
+    data.cargas_offgrid_json = {
+        ...offgridBase,
+        tipo_sistema: currentTipoSistema,
+        fuente_perfil: currentFuentePerfil
+    };
     return data;
 }
 

@@ -141,12 +141,21 @@ async function initPerfilEnergeticoUpload(clienteId) {
     window._receiptClienteId = clienteId;
     if (receiptInput) receiptInput.addEventListener('change', () => {
         const file = receiptInput.files?.[0];
-        if (file) document.getElementById('recibo-energetico-file-name').textContent = file.name;
+        const fileNameEl = document.getElementById('recibo-energetico-file-name');
+        const leerBtn = document.getElementById('btn-leer-recibo');
+        if (file) {
+            if (fileNameEl) fileNameEl.textContent = file.name;
+            if (leerBtn) {
+                leerBtn.disabled = false;
+                leerBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
     });
 
     window.leerReciboEnergetico = async function () {
         const cid = window._receiptClienteId;
         const input = document.getElementById('recibo-energetico-input');
+        const leerBtn = document.getElementById('btn-leer-recibo');
         const file = input?.files?.[0];
         if (!cid || !file) { showToast('Selecciona un recibo primero.', 'error'); return; }
         const mesesYaEscritos = [...document.querySelectorAll('.h-historial')]
@@ -157,6 +166,10 @@ async function initPerfilEnergeticoUpload(clienteId) {
         document.getElementById('recibo-energetico-file-name').textContent = file.name;
         const formData = new FormData();
         formData.append('file', file);
+        if (leerBtn) {
+            leerBtn.disabled = true;
+            leerBtn.innerHTML = '<span class="material-symbols-outlined text-[18px] animate-spin">sync</span> Analizando...';
+        }
         showToast('Leyendo recibo de energía...', 'info');
         try {
             const response = await fetch(`/api/perfiles-energeticos/recibo/${cid}`, { method: 'POST', body: formData });
@@ -180,6 +193,11 @@ async function initPerfilEnergeticoUpload(clienteId) {
             showToast(error.message, 'error');
         } finally {
             if (input) input.value = '';
+            if (leerBtn) {
+                leerBtn.disabled = true;
+                leerBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                leerBtn.innerHTML = '<span class="material-symbols-outlined text-[18px]">document_scanner</span> Leer Recibo';
+            }
         }
     };
 
