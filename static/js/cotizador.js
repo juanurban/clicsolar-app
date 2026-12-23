@@ -47,7 +47,7 @@ async function cargarListasEquipos() {
 async function renderCotizador() {
     const content = document.getElementById('app-content');
     content.innerHTML = `
-        <div class="flex flex-col w-full p-4 lg:p-12 gap-8 fade-in max-w-6xl mx-auto">
+        <div class="flex flex-col w-full p-4 lg:p-10 gap-8 fade-in max-w-7xl mx-auto">
             <div class="flex flex-col gap-3">
                 <span class="font-label-bold text-label-bold text-primary tracking-widest uppercase">Generador de Propuestas</span>
                 <h1 class="font-display-lg text-display-lg text-on-surface">Dimensionamiento y Cotización</h1>
@@ -936,6 +936,10 @@ function updateItemQty(id, val) {
     actualizarCardsDimensionamiento();
 }
 
+function escCot(v) {
+    return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
 function getBOMTableHTML(mode = 'solar') {
     const margen = stateCotizador.config.margen || 0;
     const items = stateCotizador.items || [];
@@ -943,43 +947,85 @@ function getBOMTableHTML(mode = 'solar') {
     const hasFinalPrice = items.some(i => Number(i.precio_final) > 0);
 
     if (mode === 'suministro') {
-        return `<table class="w-full min-w-[850px] text-left"><thead class="text-xs uppercase text-on-surface-variant bg-surface-container"><tr><th class="px-6 py-4">Categoría</th><th class="px-6 py-4">Ítem</th><th class="px-6 py-4 text-right">Cantidad</th><th class="px-6 py-4 text-right">Precio venta</th><th class="px-6 py-4 text-right">Subtotal</th><th class="px-6 py-4"></th></tr></thead><tbody>
-            ${items.map(it => {
-                const precioVenta = pvItem(it);
-                const override = Number(it.precio_final) > 0;
-                return `<tr draggable="true" ondragstart="dragItem(event, '${it.id}')" ondragover="allowDrop(event)" ondrop="dropItem(event, '${it.id}')" ondragend="dragEnd(event)" class="border-b border-outline-variant/10 hover:bg-surface-container/50 transition-colors cursor-move">
-                    <td class="px-6 py-4 text-sm text-on-surface-variant capitalize align-top"><span class="material-symbols-outlined text-[14px] align-middle mr-1 cursor-grab active:cursor-grabbing text-on-surface-variant/50">drag_indicator</span> ${etiquetaCategoriaCotizador(it.categoria, it.equipo_id)}</td>
-                    <td class="px-6 py-4 font-label-bold">${it.nombre}${it.iva ? '<span class="ml-2 text-[10px] text-primary">IVA</span>' : ''}</td>
-                    <td class="px-6 py-4 text-right"><input type="number" class="sq-input w-24 text-right inline-block" value="${it.cantidad}" min="0.1" step="any" onchange="updateItemQty('${it.id}', this.value)"></td>
-                    <td class="px-6 py-4 text-right">
-                        <div class="flex items-center justify-end gap-1">
-                            <input type="number" class="sq-input w-28 text-right inline-block text-sm ${override ? 'border-primary text-primary font-label-bold' : 'text-primary'}" value="${precioVenta}" min="1" step="1" onchange="setItemPrecioFinal('${it.id}', this.value)" title="${override ? 'Precio final editado. Cambie o borre el valor para volver al margen' : 'Precio sugerido = costo + margen ' + margen + '%. Puede escribir uno diferente'}">
-                            ${override ? `<button onclick="setItemPrecioFinal('${it.id}', '')" class="text-on-surface-variant hover:text-primary transition-colors" title="Restaurar precio con margen del ${margen}%"><span class="material-symbols-outlined text-[16px]">restart_alt</span></button>` : ''}
-                        </div>
-                        ${override ? '<div class="text-[9px] uppercase tracking-wider text-primary mt-1">Precio final</div>' : ''}
-                    </td>
-                    <td class="px-6 py-4 text-right text-primary font-label-bold">${formatCurrency(precioVenta * (Number(it.cantidad) || 0))}</td>
-                    <td class="px-6 py-4 text-center">
-                        <div class="flex items-center justify-center gap-1">
-                            ${it.equipo_id ? `<button type="button" onclick="openEditarProductoDesdeCotizador(${it.equipo_id}, '${it.id}')" class="text-on-surface-variant hover:text-primary transition-colors p-1" title="Editar este producto en el inventario"><span class="material-symbols-outlined text-[18px]">edit</span></button>` : ''}
-                            <button onclick="removeItem('${it.id}')" class="text-on-surface-variant hover:text-error transition-colors p-1" title="Quitar de la cotización"><span class="material-symbols-outlined text-[18px]">close</span></button>
-                        </div>
-                    </td>
-                </tr>`;
-            }).join('')}
-        </tbody><tfoot><tr><td colspan="4" class="px-6 py-5 text-right font-label-bold">Subtotal venta ${hasFinalPrice ? '(con precios finales editados)' : '(con margen ' + margen + '%)'}</td><td class="px-6 py-5 text-right text-lg text-primary font-label-bold">${formatCurrency(total)}</td><td></td></tr></tfoot></table>`;
+        return `<table class="w-full min-w-[820px] text-left table-fixed">
+            <colgroup>
+                <col style="width: 140px">
+                <col>
+                <col style="width: 100px">
+                <col style="width: 165px">
+                <col style="width: 140px">
+                <col style="width: 84px">
+            </colgroup>
+            <thead class="text-[11px] uppercase tracking-wider text-on-surface-variant bg-surface-container border-b border-outline-variant/20">
+                <tr>
+                    <th class="pl-5 pr-3 py-3.5">Categoría</th>
+                    <th class="px-3 py-3.5">Ítem</th>
+                    <th class="px-2.5 py-3.5 text-right">Cantidad</th>
+                    <th class="px-3 py-3.5 text-right">Precio venta</th>
+                    <th class="px-3 py-3.5 text-right">Subtotal</th>
+                    <th class="pl-2 pr-5 py-3.5 text-center">Acción</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${items.map(it => {
+                    const precioVenta = pvItem(it);
+                    const override = Number(it.precio_final) > 0;
+                    return `<tr draggable="true" ondragstart="dragItem(event, '${it.id}')" ondragover="allowDrop(event)" ondrop="dropItem(event, '${it.id}')" ondragend="dragEnd(event)" class="border-b border-outline-variant/10 hover:bg-surface-container/50 transition-colors cursor-move">
+                        <td class="pl-5 pr-3 py-3.5 text-xs font-medium text-on-surface-variant capitalize align-middle whitespace-nowrap">
+                            <span class="material-symbols-outlined text-[15px] align-middle mr-1 cursor-grab active:cursor-grabbing text-on-surface-variant/50">drag_indicator</span>${escCot(etiquetaCategoriaCotizador(it.categoria, it.equipo_id))}
+                        </td>
+                        <td class="px-3 py-3.5 font-label-bold align-middle">
+                            <div class="text-sm text-on-surface break-words leading-snug">${escCot(it.nombre)}${it.iva ? '<span class="ml-2 inline-block text-[10px] font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">IVA</span>' : ''}</div>
+                        </td>
+                        <td class="px-2.5 py-3.5 text-right align-middle">
+                            <input type="number" class="sq-input !py-1.5 !px-2 w-full text-right text-sm tabular-nums" value="${it.cantidad}" min="0.1" step="any" onchange="updateItemQty('${it.id}', this.value)">
+                        </td>
+                        <td class="px-3 py-3.5 text-right align-middle">
+                            <div class="flex items-center justify-end gap-1.5">
+                                <input type="number" class="sq-input !py-1.5 !px-2.5 w-full min-w-0 flex-1 text-right text-sm tabular-nums ${override ? 'border-primary text-primary font-label-bold' : 'text-primary'}" value="${precioVenta}" min="1" step="1" onchange="setItemPrecioFinal('${it.id}', this.value)" title="${override ? 'Precio final editado. Cambie o borre el valor para volver al margen' : 'Precio sugerido = costo + margen ' + margen + '%. Puede escribir uno diferente'}">
+                                ${override ? `<button onclick="setItemPrecioFinal('${it.id}', '')" class="text-on-surface-variant hover:text-primary transition-colors flex-shrink-0" title="Restaurar precio con margen del ${margen}%"><span class="material-symbols-outlined text-[16px]">restart_alt</span></button>` : ''}
+                            </div>
+                            ${override ? '<div class="text-[9px] uppercase tracking-wider text-primary mt-1">Precio final</div>' : ''}
+                        </td>
+                        <td class="px-3 py-3.5 text-right text-primary font-label-bold align-middle whitespace-nowrap tabular-nums">${formatCurrency(precioVenta * (Number(it.cantidad) || 0))}</td>
+                        <td class="pl-2 pr-5 py-3.5 text-center align-middle whitespace-nowrap">
+                            <div class="flex items-center justify-center gap-1">
+                                ${it.equipo_id ? `<button type="button" onclick="openEditarProductoDesdeCotizador(${it.equipo_id}, '${it.id}')" class="text-on-surface-variant hover:text-primary transition-colors p-1 rounded hover:bg-surface-container-highest" title="Editar este producto en el inventario"><span class="material-symbols-outlined text-[18px]">edit</span></button>` : ''}
+                                <button onclick="removeItem('${it.id}')" class="text-on-surface-variant hover:text-error transition-colors p-1 rounded hover:bg-surface-container-highest" title="Quitar de la cotización"><span class="material-symbols-outlined text-[18px]">close</span></button>
+                            </div>
+                        </td>
+                    </tr>`;
+                }).join('')}
+            </tbody>
+            <tfoot class="bg-surface-container-highest font-label-bold">
+                <tr>
+                    <td colspan="4" class="px-3 py-4 text-right text-xs uppercase tracking-wider text-on-surface-variant">SUBTOTAL VENTA ${hasFinalPrice ? '(con precios finales editados)' : '(con margen ' + margen + '%)'}</td>
+                    <td class="px-3 py-4 text-right text-lg text-primary whitespace-nowrap tabular-nums">${formatCurrency(total)}</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        </table>`;
     }
 
-    return `<table class="w-full min-w-[1000px] text-left table-fixed">
-        <thead class="text-xs uppercase text-on-surface-variant bg-surface-container border-b border-outline-variant/20">
+    return `<table class="w-full min-w-[880px] text-left table-fixed">
+        <colgroup>
+            <col style="width: 132px">
+            <col>
+            <col style="width: 92px">
+            <col style="width: 122px">
+            <col style="width: 156px">
+            <col style="width: 128px">
+            <col style="width: 80px">
+        </colgroup>
+        <thead class="text-[11px] uppercase tracking-wider text-on-surface-variant bg-surface-container border-b border-outline-variant/20">
             <tr>
-                <th class="px-6 py-4 w-[175px]">Categoría</th>
-                <th class="px-6 py-4 w-[330px]">Ítem</th>
-                <th class="px-6 py-4 text-right">Cant.</th>
-                <th class="px-6 py-4 text-right">Costo</th>
-                <th class="px-6 py-4 text-right">Precio Venta</th>
-                <th class="px-6 py-4 text-right">Subtotal</th>
-                <th class="px-6 py-4 text-center">Acción</th>
+                <th class="pl-5 pr-2.5 py-3.5">Categoría</th>
+                <th class="px-3 py-3.5">Ítem</th>
+                <th class="px-2 py-3.5 text-right">Cant.</th>
+                <th class="px-3 py-3.5 text-right">Costo</th>
+                <th class="px-3 py-3.5 text-right">Precio Venta</th>
+                <th class="px-3 py-3.5 text-right">Subtotal</th>
+                <th class="pl-2 pr-5 py-3.5 text-center">Acción</th>
             </tr>
         </thead>
         <tbody>
@@ -997,39 +1043,53 @@ function getBOMTableHTML(mode = 'solar') {
                 else if (cat === 'producto' || cat === 'productos') options = stateCotizador.productos;
                 else if (cat === 'servicio' || cat === 'servicios') options = stateCotizador.servicios;
 
-                let nombreHtml = it.nombre;
+                let nombreHtml = `<div class="text-sm font-label-bold text-on-surface break-words leading-snug">${escCot(it.nombre)}</div>`;
+                let selectedOptName = '';
                 if (options && options.length > 0) {
-                    nombreHtml = `<select class="sq-input py-2 px-3 text-sm w-full max-w-none" title="Seleccionar ${it.nombre}" onchange="changeItemEquipo('${it.id}', this.value)">`;
+                    const matchedOpt = options.find(opt => Number(opt.id) === Number(it.equipo_id));
+                    if (matchedOpt) {
+                        selectedOptName = `${matchedOpt.marca || ''} ${matchedOpt.modelo}`.trim();
+                    }
+                    let optsHtml = '';
+                    if (!matchedOpt && it.nombre) {
+                        optsHtml += `<option value="" selected>${escCot(it.nombre)}</option>`;
+                    }
                     options.forEach(opt => {
-                        const isSelected = opt.id === it.equipo_id ? 'selected' : '';
+                        const isSelected = Number(opt.id) === Number(it.equipo_id) ? 'selected' : '';
                         const optName = `${opt.marca || ''} ${opt.modelo}`.trim();
-                        nombreHtml += `<option value="${opt.id}" ${isSelected}>${optName}</option>`;
+                        optsHtml += `<option value="${opt.id}" ${isSelected}>${escCot(optName)}</option>`;
                     });
-                    nombreHtml += `</select>`;
+                    nombreHtml = `<select class="sq-input !py-2 !pl-3 !pr-8 text-sm w-full max-w-none truncate" title="${escCot(it.nombre)}" onchange="changeItemEquipo('${it.id}', this.value)">${optsHtml}</select>`;
+                    if (matchedOpt && selectedOptName && selectedOptName !== String(it.nombre || '').trim()) {
+                        nombreHtml += `<div class="mt-1 text-xs text-on-surface-variant break-words">${escCot(it.nombre)}</div>`;
+                    }
                 }
 
                 return `
                 <tr draggable="true" ondragstart="dragItem(event, '${it.id}')" ondragover="allowDrop(event)" ondrop="dropItem(event, '${it.id}')" ondragend="dragEnd(event)" class="border-b border-outline-variant/10 hover:bg-surface-container/50 transition-colors cursor-move">
-                    <td class="px-6 py-4 text-sm text-on-surface-variant capitalize align-top"><span class="material-symbols-outlined text-[14px] align-middle mr-1 cursor-grab active:cursor-grabbing text-on-surface-variant/50">drag_indicator</span> ${etiquetaCategoriaCotizador(it.categoria, it.equipo_id)}</td>
-                    <td class="px-6 py-4 font-label-bold align-top whitespace-normal">
-                        <div class="w-full">${nombreHtml}</div>
-                        <div class="mt-2 text-sm leading-snug text-on-surface break-words" title="${it.nombre}">${it.nombre}</div>
-                        ${hasIva ? '<span class="inline-block mt-2 text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded">IVA</span>' : ''}
+                    <td class="pl-5 pr-2.5 py-3.5 text-xs font-medium text-on-surface-variant capitalize align-middle whitespace-nowrap">
+                        <span class="material-symbols-outlined text-[15px] align-middle mr-1 cursor-grab active:cursor-grabbing text-on-surface-variant/50">drag_indicator</span>${escCot(etiquetaCategoriaCotizador(it.categoria, it.equipo_id))}
                     </td>
-                    <td class="px-6 py-4 text-right"><input type="number" class="sq-input w-20 text-right inline-block text-sm" value="${it.cantidad}" min="0.1" step="any" onchange="updateItemQty('${it.id}', this.value)"></td>
-                    <td class="px-6 py-4 text-right text-on-surface-variant align-top">${formatCurrency(it.precio_unitario)}</td>
-                    <td class="px-6 py-4 text-right align-top">
-                        <div class="flex items-center justify-end gap-1">
-                            <input type="number" class="sq-input w-28 text-right inline-block text-sm ${override ? 'border-primary text-primary font-label-bold' : 'text-primary'}" value="${precioVenta}" min="1" step="1" onchange="setItemPrecioFinal('${it.id}', this.value)" title="${override ? 'Precio final editado. Cambie o borre el valor para volver al margen' : 'Precio sugerido = costo + margen ' + margen + '%. Puede escribir uno diferente'}">
-                            ${override ? `<button onclick="setItemPrecioFinal('${it.id}', '')" class="text-on-surface-variant hover:text-primary transition-colors" title="Restaurar precio con margen del ${margen}%"><span class="material-symbols-outlined text-[16px]">restart_alt</span></button>` : ''}
+                    <td class="px-3 py-3.5 align-middle whitespace-normal">
+                        <div class="w-full">${nombreHtml}</div>
+                        ${hasIva ? '<span class="inline-block mt-1.5 text-[10px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded">IVA 19%</span>' : ''}
+                    </td>
+                    <td class="px-2 py-3.5 text-right align-middle">
+                        <input type="number" class="sq-input !py-2 !px-2 w-full text-right text-sm tabular-nums" value="${it.cantidad}" min="0.1" step="any" onchange="updateItemQty('${it.id}', this.value)">
+                    </td>
+                    <td class="px-3 py-3.5 text-right text-sm text-on-surface-variant align-middle whitespace-nowrap tabular-nums">${formatCurrency(it.precio_unitario)}</td>
+                    <td class="px-3 py-3.5 text-right align-middle">
+                        <div class="flex items-center justify-end gap-1.5">
+                            <input type="number" class="sq-input !py-2 !px-2.5 w-full min-w-0 flex-1 text-right text-sm tabular-nums ${override ? 'border-primary text-primary font-label-bold' : 'text-primary'}" value="${precioVenta}" min="1" step="1" onchange="setItemPrecioFinal('${it.id}', this.value)" title="${override ? 'Precio final editado. Cambie o borre el valor para volver al margen' : 'Precio sugerido = costo + margen ' + margen + '%. Puede escribir uno diferente'}">
+                            ${override ? `<button onclick="setItemPrecioFinal('${it.id}', '')" class="text-on-surface-variant hover:text-primary transition-colors flex-shrink-0" title="Restaurar precio con margen del ${margen}%"><span class="material-symbols-outlined text-[16px]">restart_alt</span></button>` : ''}
                         </div>
                         ${override ? '<div class="text-[9px] uppercase tracking-wider text-primary mt-1">Precio final</div>' : ''}
                     </td>
-                    <td class="px-6 py-4 text-right text-primary font-label-bold align-top">${formatCurrency(precioVenta * (Number(it.cantidad) || 0))}</td>
-                    <td class="px-6 py-4 text-center">
+                    <td class="px-3 py-3.5 text-right text-sm text-primary font-label-bold align-middle whitespace-nowrap tabular-nums">${formatCurrency(precioVenta * (Number(it.cantidad) || 0))}</td>
+                    <td class="pl-2 pr-5 py-3.5 text-center align-middle whitespace-nowrap">
                         <div class="flex items-center justify-center gap-1">
-                            ${it.equipo_id ? `<button type="button" onclick="openEditarProductoDesdeCotizador(${it.equipo_id}, '${it.id}')" class="text-on-surface-variant hover:text-primary transition-colors p-1" title="Editar este producto en el inventario"><span class="material-symbols-outlined text-[18px]">edit</span></button>` : ''}
-                            <button onclick="removeItem('${it.id}')" class="text-on-surface-variant hover:text-error transition-colors p-1" title="Quitar de la cotización">
+                            ${it.equipo_id ? `<button type="button" onclick="openEditarProductoDesdeCotizador(${it.equipo_id}, '${it.id}')" class="text-on-surface-variant hover:text-primary transition-colors p-1 rounded hover:bg-surface-container-highest" title="Editar este producto en el inventario"><span class="material-symbols-outlined text-[18px]">edit</span></button>` : ''}
+                            <button onclick="removeItem('${it.id}')" class="text-on-surface-variant hover:text-error transition-colors p-1 rounded hover:bg-surface-container-highest" title="Quitar de la cotización">
                                 <span class="material-symbols-outlined text-[18px]">close</span>
                             </button>
                         </div>
@@ -1039,9 +1099,8 @@ function getBOMTableHTML(mode = 'solar') {
         </tbody>
         <tfoot class="bg-surface-container-highest font-label-bold">
             <tr>
-                <td colspan="4" class="px-6 py-5 text-right">SUBTOTAL VENTA ${hasFinalPrice ? '(con precios finales editados)' : '(Costo + Margen ' + margen + '%)'}</td>
-                <td></td>
-                <td class="px-6 py-5 text-right text-lg text-primary">${formatCurrency(total)}</td>
+                <td colspan="5" class="px-3 py-4 text-right text-xs uppercase tracking-wider text-on-surface-variant">SUBTOTAL VENTA ${hasFinalPrice ? '(con precios finales editados)' : '(Costo + Margen ' + margen + '%)'}</td>
+                <td class="px-3 py-4 text-right text-lg text-primary whitespace-nowrap tabular-nums">${formatCurrency(total)}</td>
                 <td></td>
             </tr>
         </tfoot>
