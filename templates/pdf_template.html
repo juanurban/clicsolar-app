@@ -911,10 +911,11 @@
                 itemsHtml += `<td class="text-center">${cantidad}</td>`;
                 if (mostrarPrecios) {
                     const aplicaIva = item.iva !== false && item.iva !== 0 && item.iva !== '0';
-                    const ivaLinea = aplicaIva ? Math.round(vrTotal * 0.19) : 0;
+                    const ivaUnitario = aplicaIva ? Math.round(precioVenta * 0.19) : 0;
+                    const vrTotalConIva = (precioVenta + ivaUnitario) * cantidad;
                     itemsHtml += `<td class="text-right">${formatCurrency(precioVenta)}</td>`;
-                    itemsHtml += `<td class="text-right">${aplicaIva ? formatCurrency(ivaLinea) : ''}</td>`;
-                    itemsHtml += `<td class="text-right font-bold">${formatCurrency(vrTotal)}</td>`;
+                    itemsHtml += `<td class="text-right">${aplicaIva ? formatCurrency(ivaUnitario) : ''}</td>`;
+                    itemsHtml += `<td class="text-right font-bold">${formatCurrency(vrTotalConIva)}</td>`;
                 }
                 itemsHtml += '</tr>';
                 if (item.iva !== false) {
