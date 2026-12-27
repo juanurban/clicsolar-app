@@ -880,8 +880,8 @@
             // Hide/show precio column
             const headerRow = document.getElementById('items-header');
             if (mostrarPrecios) {
-                // Siempre: Vr. Unitario y Vr. Total (cantidad × vr. unitario)
-                headerRow.innerHTML += '<th class="text-right" style="width:15%">Vr. Unitario</th><th class="text-right" style="width:15%">Vr. Total</th>';
+                // Siempre: Vr. Unitario, IVA (19%) y Vr. Total (cantidad × vr. unitario)
+                headerRow.innerHTML += '<th class="text-right" style="width:13%">Vr. Unitario</th><th class="text-right" style="width:13%">IVA (19%)</th><th class="text-right" style="width:14%">Vr. Total</th>';
             }
 
             const tb = document.getElementById('items-tbody');
@@ -910,7 +910,10 @@
                 itemsHtml += `<td class="uppercase">${item.nombre}</td>`;
                 itemsHtml += `<td class="text-center">${cantidad}</td>`;
                 if (mostrarPrecios) {
+                    const aplicaIva = item.iva !== false && item.iva !== 0 && item.iva !== '0';
+                    const ivaLinea = aplicaIva ? Math.round(vrTotal * 0.19) : 0;
                     itemsHtml += `<td class="text-right">${formatCurrency(precioVenta)}</td>`;
+                    itemsHtml += `<td class="text-right">${aplicaIva ? formatCurrency(ivaLinea) : '<span style="color:#888; font-size:10px;">Exento</span>'}</td>`;
                     itemsHtml += `<td class="text-right font-bold">${formatCurrency(vrTotal)}</td>`;
                 }
                 itemsHtml += '</tr>';
