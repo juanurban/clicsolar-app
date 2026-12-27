@@ -944,24 +944,27 @@ function getBOMTableHTML(mode = 'solar') {
     const margen = stateCotizador.config.margen || 0;
     const items = stateCotizador.items || [];
     const total = items.reduce((s, i) => s + pvItem(i) * (Number(i.cantidad) || 0), 0);
+    const totalIva = items.reduce((s, i) => s + (i.iva ? Math.round(pvItem(i) * (Number(i.cantidad) || 0) * 0.19) : 0), 0);
     const hasFinalPrice = items.some(i => Number(i.precio_final) > 0);
 
     if (mode === 'suministro') {
-        return `<table class="w-full min-w-[820px] text-left table-fixed">
+        return `<table class="w-full min-w-[900px] text-left table-fixed">
             <colgroup>
-                <col style="width: 140px">
+                <col style="width: 132px">
                 <col>
-                <col style="width: 100px">
-                <col style="width: 165px">
-                <col style="width: 140px">
-                <col style="width: 84px">
+                <col style="width: 92px">
+                <col style="width: 156px">
+                <col style="width: 118px">
+                <col style="width: 132px">
+                <col style="width: 80px">
             </colgroup>
             <thead class="text-[11px] uppercase tracking-wider text-on-surface-variant bg-surface-container border-b border-outline-variant/20">
                 <tr>
-                    <th class="pl-5 pr-3 py-3.5">Categoría</th>
+                    <th class="pl-5 pr-2.5 py-3.5">Categoría</th>
                     <th class="px-3 py-3.5">Ítem</th>
-                    <th class="px-2.5 py-3.5 text-right">Cantidad</th>
+                    <th class="px-2 py-3.5 text-right">Cantidad</th>
                     <th class="px-3 py-3.5 text-right">Precio venta</th>
+                    <th class="px-2.5 py-3.5 text-right">IVA (19%)</th>
                     <th class="px-3 py-3.5 text-right">Subtotal</th>
                     <th class="pl-2 pr-5 py-3.5 text-center">Acción</th>
                 </tr>
@@ -969,15 +972,17 @@ function getBOMTableHTML(mode = 'solar') {
             <tbody>
                 ${items.map(it => {
                     const precioVenta = pvItem(it);
+                    const subLinea = precioVenta * (Number(it.cantidad) || 0);
+                    const ivaLinea = it.iva ? Math.round(subLinea * 0.19) : 0;
                     const override = Number(it.precio_final) > 0;
                     return `<tr draggable="true" ondragstart="dragItem(event, '${it.id}')" ondragover="allowDrop(event)" ondrop="dropItem(event, '${it.id}')" ondragend="dragEnd(event)" class="border-b border-outline-variant/10 hover:bg-surface-container/50 transition-colors cursor-move">
-                        <td class="pl-5 pr-3 py-3.5 text-xs font-medium text-on-surface-variant capitalize align-middle whitespace-nowrap">
+                        <td class="pl-5 pr-2.5 py-3.5 text-xs font-medium text-on-surface-variant capitalize align-middle whitespace-nowrap">
                             <span class="material-symbols-outlined text-[15px] align-middle mr-1 cursor-grab active:cursor-grabbing text-on-surface-variant/50">drag_indicator</span>${escCot(etiquetaCategoriaCotizador(it.categoria, it.equipo_id))}
                         </td>
                         <td class="px-3 py-3.5 font-label-bold align-middle">
-                            <div class="text-sm text-on-surface break-words leading-snug">${escCot(it.nombre)}${it.iva ? '<span class="ml-2 inline-block text-[10px] font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">IVA</span>' : ''}</div>
+                            <div class="text-sm text-on-surface break-words leading-snug">${escCot(it.nombre)}${it.iva ? '<span class="ml-2 inline-block text-[10px] font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">IVA 19%</span>' : ''}</div>
                         </td>
-                        <td class="px-2.5 py-3.5 text-right align-middle">
+                        <td class="px-2 py-3.5 text-right align-middle">
                             <input type="number" class="sq-input !py-1.5 !px-2 w-full text-right text-sm tabular-nums" value="${it.cantidad}" min="0.1" step="any" onchange="updateItemQty('${it.id}', this.value)">
                         </td>
                         <td class="px-3 py-3.5 text-right align-middle">
@@ -987,7 +992,8 @@ function getBOMTableHTML(mode = 'solar') {
                             </div>
                             ${override ? '<div class="text-[9px] uppercase tracking-wider text-primary mt-1">Precio final</div>' : ''}
                         </td>
-                        <td class="px-3 py-3.5 text-right text-primary font-label-bold align-middle whitespace-nowrap tabular-nums">${formatCurrency(precioVenta * (Number(it.cantidad) || 0))}</td>
+                        <td class="px-2.5 py-3.5 text-right text-xs align-middle whitespace-nowrap tabular-nums">${it.iva ? `<span class="text-on-surface font-medium">${formatCurrency(ivaLinea)}</span>` : '<span class="text-on-surface-variant/50">Exento</span>'}</td>
+                        <td class="px-3 py-3.5 text-right text-primary font-label-bold align-middle whitespace-nowrap tabular-nums">${formatCurrency(subLinea)}</td>
                         <td class="pl-2 pr-5 py-3.5 text-center align-middle whitespace-nowrap">
                             <div class="flex items-center justify-center gap-1">
                                 ${it.equipo_id ? `<button type="button" onclick="openEditarProductoDesdeCotizador(${it.equipo_id}, '${it.id}')" class="text-on-surface-variant hover:text-primary transition-colors p-1 rounded hover:bg-surface-container-highest" title="Editar este producto en el inventario"><span class="material-symbols-outlined text-[18px]">edit</span></button>` : ''}
@@ -1000,6 +1006,7 @@ function getBOMTableHTML(mode = 'solar') {
             <tfoot class="bg-surface-container-highest font-label-bold">
                 <tr>
                     <td colspan="4" class="px-3 py-4 text-right text-xs uppercase tracking-wider text-on-surface-variant">SUBTOTAL VENTA ${hasFinalPrice ? '(con precios finales editados)' : '(con margen ' + margen + '%)'}</td>
+                    <td id="bom-total-iva" class="px-2.5 py-4 text-right text-sm text-on-surface whitespace-nowrap tabular-nums">${formatCurrency(totalIva)}</td>
                     <td class="px-3 py-4 text-right text-lg text-primary whitespace-nowrap tabular-nums">${formatCurrency(total)}</td>
                     <td></td>
                 </tr>
@@ -1007,23 +1014,25 @@ function getBOMTableHTML(mode = 'solar') {
         </table>`;
     }
 
-    return `<table class="w-full min-w-[880px] text-left table-fixed">
+    return `<table class="w-full min-w-[960px] text-left table-fixed">
         <colgroup>
-            <col style="width: 132px">
+            <col style="width: 126px">
             <col>
-            <col style="width: 92px">
+            <col style="width: 86px">
+            <col style="width: 116px">
+            <col style="width: 148px">
+            <col style="width: 114px">
             <col style="width: 122px">
-            <col style="width: 156px">
-            <col style="width: 128px">
-            <col style="width: 80px">
+            <col style="width: 76px">
         </colgroup>
         <thead class="text-[11px] uppercase tracking-wider text-on-surface-variant bg-surface-container border-b border-outline-variant/20">
             <tr>
                 <th class="pl-5 pr-2.5 py-3.5">Categoría</th>
                 <th class="px-3 py-3.5">Ítem</th>
                 <th class="px-2 py-3.5 text-right">Cant.</th>
-                <th class="px-3 py-3.5 text-right">Costo</th>
-                <th class="px-3 py-3.5 text-right">Precio Venta</th>
+                <th class="px-2.5 py-3.5 text-right">Costo</th>
+                <th class="px-2.5 py-3.5 text-right">Precio Venta</th>
+                <th class="px-2.5 py-3.5 text-right">IVA (19%)</th>
                 <th class="px-3 py-3.5 text-right">Subtotal</th>
                 <th class="pl-2 pr-5 py-3.5 text-center">Acción</th>
             </tr>
@@ -1032,6 +1041,8 @@ function getBOMTableHTML(mode = 'solar') {
             ${items.map(it => {
                 const hasIva = !!it.iva;
                 const precioVenta = pvItem(it);
+                const subLinea = precioVenta * (Number(it.cantidad) || 0);
+                const ivaLinea = hasIva ? Math.round(subLinea * 0.19) : 0;
                 const override = Number(it.precio_final) > 0;
 
                 const cat = (it.categoria || '').toLowerCase();
@@ -1085,7 +1096,8 @@ function getBOMTableHTML(mode = 'solar') {
                         </div>
                         ${override ? '<div class="text-[9px] uppercase tracking-wider text-primary mt-1">Precio final</div>' : ''}
                     </td>
-                    <td class="px-3 py-3.5 text-right text-sm text-primary font-label-bold align-middle whitespace-nowrap tabular-nums">${formatCurrency(precioVenta * (Number(it.cantidad) || 0))}</td>
+                    <td class="px-2.5 py-3.5 text-right text-xs align-middle whitespace-nowrap tabular-nums">${hasIva ? `<span class="text-on-surface font-medium">${formatCurrency(ivaLinea)}</span>` : '<span class="text-on-surface-variant/50">Exento</span>'}</td>
+                    <td class="px-3 py-3.5 text-right text-sm text-primary font-label-bold align-middle whitespace-nowrap tabular-nums">${formatCurrency(subLinea)}</td>
                     <td class="pl-2 pr-5 py-3.5 text-center align-middle whitespace-nowrap">
                         <div class="flex items-center justify-center gap-1">
                             ${it.equipo_id ? `<button type="button" onclick="openEditarProductoDesdeCotizador(${it.equipo_id}, '${it.id}')" class="text-on-surface-variant hover:text-primary transition-colors p-1 rounded hover:bg-surface-container-highest" title="Editar este producto en el inventario"><span class="material-symbols-outlined text-[18px]">edit</span></button>` : ''}
@@ -1100,6 +1112,7 @@ function getBOMTableHTML(mode = 'solar') {
         <tfoot class="bg-surface-container-highest font-label-bold">
             <tr>
                 <td colspan="5" class="px-3 py-4 text-right text-xs uppercase tracking-wider text-on-surface-variant">SUBTOTAL VENTA ${hasFinalPrice ? '(con precios finales editados)' : '(Costo + Margen ' + margen + '%)'}</td>
+                <td id="bom-total-iva" class="px-2.5 py-4 text-right text-sm text-on-surface whitespace-nowrap tabular-nums">${formatCurrency(totalIva)}</td>
                 <td class="px-3 py-4 text-right text-lg text-primary whitespace-nowrap tabular-nums">${formatCurrency(total)}</td>
                 <td></td>
             </tr>
@@ -1300,11 +1313,15 @@ function actualizarPreciosTabla() {
             }
         }
 
-        // Actualizar el subtotal (penúltima celda de datos)
+        // Actualizar el IVA y el subtotal (antepenúltima y penúltima celda de datos)
+        const subLinea = precioVenta * (Number(item.cantidad) || 0);
+        const ivaLinea = item.iva ? Math.round(subLinea * 0.19) : 0;
         const cells = row.querySelectorAll('td');
-        if (cells.length >= 3) {
+        if (cells.length >= 4) {
+            const ivaCell = cells[cells.length - 3];
+            ivaCell.innerHTML = item.iva ? `<span class="text-on-surface font-medium">${formatCurrency(ivaLinea)}</span>` : '<span class="text-on-surface-variant/50">Exento</span>';
             const subtotalCell = cells[cells.length - 2];
-            subtotalCell.innerHTML = formatCurrency(precioVenta * (Number(item.cantidad) || 0));
+            subtotalCell.innerHTML = formatCurrency(subLinea);
         }
     });
 
@@ -1312,10 +1329,15 @@ function actualizarPreciosTabla() {
     const tfoot = document.querySelector('#step-container tfoot');
     if (tfoot) {
         const total = (stateCotizador.items || []).reduce((s, i) => s + pvItem(i) * (Number(i.cantidad) || 0), 0);
+        const totalIva = (stateCotizador.items || []).reduce((s, i) => s + (i.iva ? Math.round(pvItem(i) * (Number(i.cantidad) || 0) * 0.19) : 0), 0);
         const subtotalLabelCell = tfoot.querySelector('td[colspan]');
         if (subtotalLabelCell) {
             const hasFinalPrice = (stateCotizador.items || []).some(i => Number(i.precio_final) > 0);
             subtotalLabelCell.innerHTML = `SUBTOTAL VENTA ${hasFinalPrice ? '(con precios finales editados)' : '(Costo + Margen ' + margen + '%)'}`;
+        }
+        const totalIvaCell = document.getElementById('bom-total-iva');
+        if (totalIvaCell) {
+            totalIvaCell.innerHTML = formatCurrency(totalIva);
         }
         const totalValorCell = tfoot.querySelector('td.text-lg.text-primary, td.text-primary.text-lg');
         if (totalValorCell) {
